@@ -57,7 +57,7 @@ For a walkthrough of the whole loop see the [quick start](docs/quickstart.md).
 | `font-rendering` | Requested font failed to load; zero-size text boxes |
 | `cramped-spacing` / `excessive-gap` | Blocks touching, or gaps far outside the page's rhythm |
 
-Only painted elements are inspected, so hidden DOM (closed `<select>` options, `display: none`) never produces findings. The same defect at several viewports is presented once with a plain-language range like *fails at 390px, clean at 1280px and above*.
+Only painted elements are inspected, so hidden DOM (closed `<select>` options, `display: none`) never produces findings. Carousels (Swiper, Splide, scroll-snap strips, CSS marquees) are recognised by their track: a row of slides clipped by the track or its parent, with at least one slide out of view. When the track moves (its clip is a scroll container, or it has a transform and at least three slides or is at least 1.5x as wide as its clip), slides running past the track, neighbouring slides meeting at the edge (up to 20% of the narrower element's width) and links on hidden slides are not reported; slides overlapping more deeply are reported as *needs confirmation*. The same shape with nothing moving it is reported as *needs confirmation*. The same defect at several viewports is presented once with a plain-language range like *fails at 390px, clean at 1280px and above*.
 
 **Behaviour** (captured during the same render):
 
