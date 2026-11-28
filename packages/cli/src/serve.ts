@@ -22,7 +22,7 @@ import {
   REVIEW_MANIFEST_SCHEMA_VERSION,
   REVIEW_STATE_SCHEMA_VERSION,
 } from "@vqa/contract";
-import { acquireReportWriterLock, isLinkFreeExistingPath, renderReportHtml, TOOL_NAME } from "@vqa/engine";
+import { acquireReportWriterLock, isLinkFreeExistingPath, renderReportHtml, reviewableIds, TOOL_NAME } from "@vqa/engine";
 import type { ReportWriterLockHooks } from "@vqa/engine";
 import {
   createPortableBundle,
@@ -200,7 +200,7 @@ function validReviewState(
   ) {
     return false;
   }
-  const knownIssues = new Set(manifest.issues.map((issue) => issue.id));
+  const knownIssues = reviewableIds(manifest);
   const validIssues = Object.entries(value.issues).every(([issueId, decision]) =>
     knownIssues.has(issueId) &&
     decision && typeof decision === "object" &&
@@ -229,7 +229,10 @@ async function loadReviewState(
 }
 
 interface ReviewUpdateBody {
-  /** Decide about one issue: put it in the export, dismiss it, or clear the decision (null). */
+  /**
+   * Decide about one issue (or one capture's behaviour summary): put it in the
+   * export, dismiss it, or clear the decision (null).
+   */
   issueId?: unknown;
   status?: unknown;
   note?: unknown;
@@ -266,7 +269,7 @@ function applyReviewUpdate(
     next.highlights[capture.coordinate_id] = { ...next.highlights[capture.coordinate_id], [highlightIssueId]: highlightRect as Rect | null };
     return { state: next, changed: true };
   }
-  if (typeof issueId !== "string" || !manifest.issues.some((issue) => issue.id === issueId)) {
+  if (typeof issueId !== "string" || !reviewableIds(manifest).has(issueId)) {
     throw new Error("unknown issue");
   }
   if (status !== null && !ISSUE_STATUSES.includes(status as IssueReviewStatus)) {

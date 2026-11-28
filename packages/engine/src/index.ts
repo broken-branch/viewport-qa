@@ -35,6 +35,12 @@ export {
 } from "./collector.js";
 export type { SemanticFingerprintCandidate } from "./collector.js";
 export { capturePageBehaviour } from "./behaviour.js";
+export {
+  behaviourFindingKeepsRow,
+  behaviourIssueRollsUp,
+  behaviourSummaryText,
+  reviewableIds,
+} from "./behaviour-summary.js";
 export { dedupeIssues, groupIssuesAcrossViewports, selectorPattern } from "./dedupe.js";
 export type { DedupedIssue } from "./dedupe.js";
 export { recommendFix } from "./recommend.js";

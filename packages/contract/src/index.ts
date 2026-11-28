@@ -456,9 +456,25 @@ export interface ReviewManifestIssue {
     | { status: "unavailable"; reason: string }
     | { status: "ok"; text: string; model: string };
 }
+/**
+ * Low-signal behaviour evidence on one capture (console warnings, storage
+ * writes, failed requests other than same-origin 4xx/5xx), reviewed as one
+ * collapsible summary instead of one row per issue. The listed issues stay in
+ * `issues` and `issue_ids` unchanged; the summary id is also a valid
+ * review-state decision key. Absent in older manifests and on captures with
+ * nothing to summarise.
+ */
+export interface ReviewManifestBehaviourSummary {
+  id: string;
+  /** Manifest issue ids rolled into this summary, a subset of the capture's issue_ids. */
+  issue_ids: string[];
+  /** Counts of rolled-up evidence entries on this capture, by kind. */
+  console_messages: number; failed_requests: number; storage_writes: number;
+}
 export interface ReviewManifestCapture {
   coordinate_id: string; page_id: string; state_id: string; resolution: ReviewManifestResolution;
   full_asset_id: string; issue_ids: string[]; expected_verdict: AuditVerdictValue; reason_codes: string[];
+  behaviour_summary?: ReviewManifestBehaviourSummary;
 }
 export interface AuditVerdict { value: AuditVerdictValue; policy_id: string; reason_codes: string[] }
 export interface ReviewManifest {
@@ -479,7 +495,10 @@ export interface IssueReview {
 export interface ReviewState {
   artifact_type: "vq-review-state"; schema_version: typeof REVIEW_STATE_SCHEMA_VERSION; manifest_id: string;
   manifest_sha256: string;
-  /** Issue decisions keyed by manifest issue id; an absent issue is still to review. */
+  /**
+   * Issue decisions keyed by manifest issue id (or by a capture's
+   * behaviour_summary id); an absent issue is still to review.
+   */
   issues: Record<string, IssueReview>;
   /** Adjusted highlight rectangles keyed by capture coordinate, then issue id; null removes the highlight. */
   highlights: Record<string, Record<string, Rect | null>>;
@@ -507,10 +526,28 @@ export interface PortableBundleItem {
   ai_recommendation_status: ReviewManifestIssue["ai_recommendation_status"];
   reviewer_note?: string; selected_at: string; occurrences: PortableBundleOccurrence[];
 }
+/** One rolled-up behaviour entry listed under a per-screenshot summary. */
+export interface PortableBehaviourSummaryEntry {
+  issue_id: string; type: string; severity: Severity; title: string;
+  message?: string; behaviour?: BehaviourFinding;
+}
+/** The behaviour summary of one capture; entries only when the reviewer added the list. */
+export interface PortableBehaviourSummary {
+  summary_id: string; coordinate_id: string; page: ReviewManifestPage; state: ReviewManifestState;
+  resolution: ReviewManifestResolution;
+  console_messages: number; failed_requests: number; storage_writes: number;
+  /** "7 console messages · 1 failed request · 125 storage writes". */
+  text: string;
+  list_included: boolean;
+  reviewer_note?: string; selected_at?: string; full_screenshot_asset_sha256?: string;
+  entries?: PortableBehaviourSummaryEntry[];
+}
 export interface PortableReviewBundle {
   artifact_type: "viewport-qa-change-request-bundle"; schema_version: 2;
   export_policy_id: "vq-export-identity-v1"; export_id: string; exported_at: string;
   review_state_sha256: string; source_report: ReviewManifest["source_report"] & {
     manifest_sha256: string; run_id: string };
   audit_verdict: AuditVerdict; assets: PortableBundleAsset[]; items: PortableBundleItem[];
+  /** Per-screenshot behaviour summaries that were not dismissed; absent when the run has none. */
+  behaviour_summaries?: PortableBehaviourSummary[];
 }

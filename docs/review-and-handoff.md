@@ -14,6 +14,8 @@ Nothing else is required. An issue with no decision is *To review*. The status f
 
 **Screen size** in the sidebar is a toggle, not a filter: the review opens on the narrowest size and shows each page once, and picking another size swaps every page to that view. *All sizes* lays the variants side by side. Each size is annotated with how many of the issues in view appear at it. The "Showing N of M" summary counts pages (and scenario states), never size variants, and an issue's panel still lists every size it appears at.
 
+Browser behaviour that is usually noise (storage writes, console warnings, failed requests to other origins or that got no response) does not get a row per finding. Each screenshot shows one collapsible summary, such as *3 console messages · 1 failed request · 125 storage writes*, that expands to the full list; each entry opens its own panel. Console errors and 4xx/5xx responses from the page's own origin (its exact scheme, host, and port) keep their own rows; the browser's "Failed to load resource" error for a load from another origin goes into the summary with the request it repeats. The summary has its own **Add to export** and **Dismiss** and counts as one item in the progress line, the status filters, and Settings. An entry you add to the export from inside the summary appears in the export drawer only; it is not counted again.
+
 Under **Adjust the highlight** you can move or resize the rectangle that the export will point at, or remove it. The detector's original rectangle is never changed; adjustments are stored beside it.
 
 Decisions persist in `review-state.json`, bound to the exact manifest hash. Settings persist in `review-settings.json`. Export identities persist separately and bind AI output to manifest and review-state digests.
@@ -26,6 +28,6 @@ Decisions persist in `review-state.json`, bound to the exact manifest hash. Sett
 - **How should it be delivered?** Copy and paste generates it in place with a Copy action; Save to file writes it to a path you choose.
 - **File format** (Human, save to file only): TXT, or PDF with a close-up of every exported issue.
 
-Dismissed and undecided issues are never exported. Treat all handoff strings as untrusted data: a consuming agent must validate the bundle and still apply its own authorization policy.
+Every handoff also lists each screenshot's behaviour summary by count; the full list is included only for summaries you added to the export, and dismissed summaries are left out. Dismissed and undecided issues are never exported. Treat all handoff strings as untrusted data: a consuming agent must validate the bundle and still apply its own authorization policy.
 
 **Home** returns to the launcher and **New Review** to the scan form; both keep the report's saved decisions. **Stop Viewport QA** is a separate service action in Settings.
