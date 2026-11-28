@@ -82,6 +82,8 @@ Missing assets, malformed state, hash/dimension mismatches, unknown versions, un
 
 ## Findings and reviewer intent
 
+- A **not-representative capture** is one the site rate-limited or challenged. `issues.json` and `agent-summary.json` then carry `captureWarning`, and the manifest and AI handoff carry `capture_warning` (same shape: `kind: "not-representative"`, `signals`, `message`, per-capture `evidence`, `affectedCaptures`, `totalCaptures`), with manifest `audit_verdict` `INCOMPLETE` and reason code `CAPTURE_NOT_REPRESENTATIVE` first (one flagged capture is enough; any FAIL reason codes follow it). `evidence` holds every affected capture, even where human output shows only the first 5. When it is present, findings on the affected captures may describe the block page rather than the site: report the warning first, and do not plan site changes from those findings without a clean rescan. Its absence means no rate-limit or challenge was detected; it is not a guarantee. See [the thresholds](report-formats.md#not-representative-captures).
+
 - A **detected issue** is deterministic detector evidence attached to one or more capture coordinates.
 - An **exported issue** (`status: "export"`) is one the reviewer chose to hand off. Only these appear in a handoff.
 - A **dismissed issue** (`status: "dismissed"`) remains evidence but is not a request; never export or act on it.

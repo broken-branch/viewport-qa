@@ -24,7 +24,7 @@ Choose a new path or move the existing report yourself. Viewport QA intentionall
 
 ## A request was blocked
 
-By default only requests from a public page to loopback, private, or reserved addresses are blocked, along with downloads, popups, and service workers; the scan reports a blocked request as a failure only in those cases. In `--strict` mode every origin beyond the target must be listed with `--allow-origin`; the failure names the origin. A site that rate-limits or challenges automated browsers (HTTP 429, "press and hold" pages) shows up as failed requests and a capture of the challenge page rather than the site; wait and retry, or scan a staging copy.
+By default only requests from a public page to loopback, private, or reserved addresses are blocked, along with downloads, popups, and service workers; the scan reports a blocked request as a failure only in those cases. In `--strict` mode every origin beyond the target must be listed with `--allow-origin`; the failure names the origin. A site that rate-limits or challenges automated browsers (HTTP 429, "press and hold" pages) shows up as failed requests and a capture of the challenge page rather than the site. The scan detects this and says so first: the scan summary, `vqa summarize`, the review header, the contact sheet, and the Human handoff lead with "This capture is not representative: the site rate-limited or challenged the scan." and the evidence (for example "43 of 51 same-origin requests got 429"); the AI handoff carries the same warning as its `capture_warning` field. The findings are still listed below it, and the audit verdict is `INCOMPLETE`. Wait and retry, scan from a network the site does not throttle, or scan a staging copy.
 
 ## The server port is busy
 

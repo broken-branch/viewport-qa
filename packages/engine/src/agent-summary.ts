@@ -13,6 +13,7 @@ import {
 } from "@vqa/contract";
 import { lstat, readFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
+import { captureWarningLines } from "./capture-quality.js";
 import { groupIssuesAcrossViewports } from "./dedupe.js";
 import { defaultConfidence } from "./issue-semantics.js";
 import { isLinkFreeExistingPath } from "./path-safety.js";
@@ -124,6 +125,7 @@ export function buildAgentSummary(report: Report): AgentSummary {
     artifactType: "vqa-agent-summary",
     schemaVersion: AGENT_SUMMARY_SCHEMA_VERSION,
     sourceReport: "issues.json",
+    ...(report.captureWarning ? { captureWarning: report.captureWarning } : {}),
     defects,
   };
 }
@@ -148,6 +150,19 @@ function validateAgentSummary(value: unknown): AgentSummary {
     !Array.isArray(summary.defects)
   ) {
     throw new Error("agent-summary.json has unsupported metadata or schema");
+  }
+  if (summary.captureWarning !== undefined) {
+    const warning = summary.captureWarning;
+    if (
+      !warning || typeof warning !== "object" ||
+      warning.kind !== "not-representative" ||
+      !nonEmptyString(warning.message) ||
+      !Array.isArray(warning.evidence) || !warning.evidence.every(nonEmptyString) ||
+      !Array.isArray(warning.signals) ||
+      !Number.isSafeInteger(warning.affectedCaptures) || !Number.isSafeInteger(warning.totalCaptures)
+    ) {
+      throw new Error("agent-summary.json has an invalid capture warning");
+    }
   }
   const ids = new Set<string>();
   let sawDetectorFinding = false;
@@ -261,10 +276,18 @@ export async function readAgentSummary(reportDir: string): Promise<AgentSummary>
   return validateAgentSummary(value);
 }
 
-/** Format every summary record and evidence item as explicitly kind-labelled lines. */
-export function formatAgentSummaryHuman(summary: AgentSummary): string[] {
-  if (summary.defects.length === 0) return ["No grouped defects."];
-  return summary.defects.flatMap((defect) => {
+/**
+ * Format every summary record and evidence item as explicitly kind-labelled
+ * lines. A not-representative capture warning leads, unless the caller has
+ * already printed it.
+ */
+export function formatAgentSummaryHuman(
+  summary: AgentSummary,
+  options: { includeCaptureWarning?: boolean } = {},
+): string[] {
+  const lead = options.includeCaptureWarning === false ? [] : captureWarningLines(summary.captureWarning);
+  if (summary.defects.length === 0) return [...lead, "No grouped defects."];
+  return [...lead, ...summary.defects.flatMap((defect) => {
     const label = `[${defect.kind}]`;
     return [
       `${label} ${defect.id} | ${defect.severity} severity | ${defect.confidence} confidence${defect.scenarioLabel ? ` | scenario ${defect.scenarioLabel}` : ""} | ${defect.viewportRange} | ${defect.message}`,
@@ -272,5 +295,5 @@ export function formatAgentSummaryHuman(summary: AgentSummary): string[] {
         `${label} reproduce | ${evidence.reproduction.url}${evidence.reproduction.scenarioLabel ? ` | scenario ${evidence.reproduction.scenarioLabel}` : ""} | ${evidence.reproduction.viewport} | ${evidence.reproduction.element} | screenshot ${evidence.screenshot}${evidence.crop ? ` | crop ${evidence.crop}` : ""}`
       ),
     ];
-  });
+  })];
 }

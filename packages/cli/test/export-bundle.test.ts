@@ -174,3 +174,65 @@ describe("AI bundle", () => {
     expect(() => bundleFor(reviewState([]))).toThrow(/nothing is in the export yet/u);
   });
 });
+
+describe("not-representative capture warning in handoffs", () => {
+  const warning = {
+    kind: "not-representative" as const,
+    signals: ["rate-limited" as const],
+    message: "This capture is not representative: the site rate-limited or challenged the scan.",
+    evidence: ["Mobile 390×844: 43 of 51 same-origin requests got 429"],
+    affectedCaptures: 1,
+    totalCaptures: 4,
+  };
+  const warned = (): ReviewManifest => ({ ...structuredClone(manifest), capture_warning: warning });
+
+  it("leads the human handoff with the warning and its evidence, keeping every finding", () => {
+    const content = createHumanHandoffContent({ manifest: warned(), reviewState: reviewState([CLIPPED, CONTRAST]) });
+    const lines = content.split("\n");
+    expect(lines[0]).toBe("VIEWPORT QA HANDOFF");
+    expect(lines[2]).toBe("WARNING: This capture is not representative: the site rate-limited or challenged the scan. Findings below may describe the block page, not the site (1 of 4 captures affected).");
+    expect(lines[3]).toBe("  - Mobile 390×844: 43 of 51 same-origin requests got 429");
+    expect(content.indexOf("WARNING:")).toBeLessThan(content.indexOf("1. Checkout total is clipped"));
+    expect(content).toContain("2. Primary action is hard to read");
+  });
+
+  it("caps the handoff lead-in at 5 evidence lines plus \"and N more\"", () => {
+    const evidence = Array.from({ length: 8 }, (_, index) => `Page ${index + 1}, Mobile 390×844: 43 of 51 same-origin requests got 429`);
+    const many = { ...warning, evidence, affectedCaptures: 8, totalCaptures: 8 };
+    const content = createHumanHandoffContent({
+      manifest: { ...structuredClone(manifest), capture_warning: many },
+      reviewState: reviewState([CLIPPED]),
+    });
+    const lines = content.split("\n");
+    expect(lines.slice(3, 9)).toEqual([
+      ...evidence.slice(0, 5).map((line) => `  - ${line}`),
+      "  - and 3 more affected captures (full list in the JSON report)",
+    ]);
+    expect(content).not.toContain("Page 6,");
+    expect(lines[9]).toBe("");
+  });
+
+  it("carries the warning in the AI bundle", () => {
+    const state = reviewState([CLIPPED]);
+    const digest = reviewStateSha256(warned(), state.manifest_sha256, state);
+    const { bundle, json } = createPortableBundleContent({
+      manifest: warned(),
+      manifestSha256: state.manifest_sha256,
+      reviewState: state,
+      identity: {
+        export_id: `vqexp-v1-${digest}`,
+        exported_at: "2026-08-23T12:00:00.000Z",
+        policy_id: EXPORT_POLICY_ID,
+        schema_version: 1,
+        manifest_sha256: state.manifest_sha256,
+        review_state_sha256: digest,
+      },
+    });
+    expect(bundle.capture_warning).toEqual(warning);
+    expect(JSON.parse(json).capture_warning).toEqual(warning);
+  });
+
+  it("adds nothing when the capture is representative", () => {
+    expect(createHumanHandoffContent({ manifest, reviewState: reviewState([CLIPPED]) })).not.toContain("WARNING");
+  });
+});

@@ -181,3 +181,25 @@ describe("renderReportHtml", () => {
     expect(html).not.toContain("decisions.json");
   });
 });
+
+describe("capture warning header", () => {
+  it("leads the report with at most 5 evidence lines plus \"and N more\"", () => {
+    const evidence = Array.from({ length: 7 }, (_, index) => `Page ${index + 1}, Mobile 390×844: 43 of 51 same-origin requests got 429`);
+    const html = renderReportHtml({
+      ...report,
+      captureWarning: {
+        kind: "not-representative",
+        signals: ["rate-limited"],
+        message: "This capture is not representative: the site rate-limited or challenged the scan.",
+        evidence,
+        affectedCaptures: 7,
+        totalCaptures: 7,
+      },
+    });
+    const banner = html.slice(html.indexOf('<section class="capture-warning"'), html.indexOf("</section>", html.indexOf('<section class="capture-warning"')));
+    expect(banner.match(/<li>/gu)).toHaveLength(6);
+    expect(banner).toContain("<li>Page 5, Mobile 390×844: 43 of 51 same-origin requests got 429</li>");
+    expect(banner).not.toContain("Page 6,");
+    expect(banner).toContain("<li>and 2 more affected captures (full list in the JSON report)</li>");
+  });
+});
