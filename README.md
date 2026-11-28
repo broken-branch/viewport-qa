@@ -1,12 +1,20 @@
 # Viewport QA
 
-Scan a web page at several viewport sizes, catch the layout defects a human would spot, review the screenshots locally, and hand the change requests to a person or an AI agent.
+Scan a web page at several viewport sizes, flag possible layout defects, review the screenshots locally, and hand the change requests to a person or an AI agent.
 
 ![The Viewport QA screenshot-review interface](docs/assets/review-gui.png)
 
 Viewport QA is a local-first CLI. It renders your page in Playwright Chromium at each viewport, runs rule-based detectors over the painted layout (overflow, clipped text, bad wrapping, low contrast, overlapping elements, unreachable controls, missing fonts…), records console errors, failed requests, and storage writes alongside the visual findings, and writes everything to a report directory. `vqa open` then serves a dark review GUI on loopback where you go through the issues one at a time — close-up, exact finding, suggested fix — add the real ones to an export list, dismiss the rest, and hand the list off as readable TXT/PDF for people or an integrity-bound JSON bundle for agents.
 
 No accounts, no telemetry, no AI by default.
+
+## How a scan becomes a change request
+
+Chromium capture → layout metrics → heuristic checks → grouping across viewports → transactional report → human triage.
+
+Detectors inspect the captured layout. Matching findings are grouped across viewport sizes, and report files are written in a staging directory before being committed together. The review GUI lets you add findings to an export or dismiss them. AI fix suggestions are optional and still need review; behaviour findings are never sent to the model.
+
+Confidence labels come from rules, not calibrated probabilities. A scan covers only the captured page states and sizes: it can miss defects or flag intentional layouts. The contrast detector is not a complete accessibility audit. See [report formats](docs/report-formats.md) and [review and handoff](docs/review-and-handoff.md).
 
 ## Install
 
@@ -117,7 +125,13 @@ Details in [security](docs/security.md) and [privacy and data](docs/privacy-and-
 
 ## Status
 
-Version **0.5.0**. Linux x64 is the primary tested platform; macOS and Windows have passed the same test suite in earlier private builds but are not yet exercised in public CI. Report format 3; format-2 reports from earlier versions still open.
+Version **0.5.0**. Report format 3; format-2 reports from earlier versions still open.
+
+The [CI workflow](.github/workflows/ci.yml) is configured for pushes to `main` and pull requests on Ubuntu with Node 22 and 24. It builds, lints, checks package boundaries, runs the test suite, and checks the npm package. macOS and Windows have passed the same test suite in earlier private builds but are outside that public matrix.
+
+The [package-consumer checks](scripts/test-npm-package.mjs) install the tarball in a clean project, exercise CLI help, version and missing-browser diagnostics, and check that installation downloads no browser. [Package security checks](scripts/test-npm-package-security.mjs) cover rejected install scripts and mismatched tarball hashes. See [Contributing](CONTRIBUTING.md#checks) for the commands.
+
+The [release workflow](.github/workflows/release.yml) is configured for `v*` tags: it checks the version, builds and tests the tarball, then publishes to npm and creates a GitHub release.
 
 ## License
 
