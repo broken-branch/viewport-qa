@@ -157,6 +157,9 @@ summary { cursor:pointer; font-weight:700; }
 .success { border-left:5px solid var(--good); background:#1f352b; padding:14px 16px; }
 .storage-error { max-width:1320px; margin:0 auto 20px; display:flex; align-items:center; gap:12px; border:1px solid #8f4d49; border-left:5px solid var(--issue); border-radius:6px; background:#3a2425; color:#ffd2cf; padding:12px 14px; }
 .storage-error[hidden] { display:none; }
+.capture-warning { max-width:1320px; margin:0 auto 16px; border:1px solid #8f4d49; border-left:5px solid var(--issue); border-radius:6px; background:#3a2425; color:#ffd2cf; padding:12px 14px; }
+.capture-warning h2 { margin:0 0 6px; font-size:16px; }
+.capture-warning p, .capture-warning ul { margin:6px 0 0; }
 .storage-error p { margin:0; flex:1; }
 .storage-error button { flex:0 0 auto; }
 .export-item { border-bottom:1px solid var(--line); padding:16px 0; }

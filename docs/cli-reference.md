@@ -62,7 +62,7 @@ The recipe is parsed and validated before Chromium starts. Malformed JSON, a dup
 vqa summarize <report-dir> [--json]
 ```
 
-Prints the report's compact grouped-defect summary without changing any file. Human output is kind-labelled and puts likely defects before detector findings. `--json` prints the exact one-line `agent-summary.json` document when present. For grouped format-2 reports created before that artifact was introduced, the command derives the same schema-1 document from `issues.json.groups` in memory and writes nothing. The command confines its read to the supplied link-free report directory. It returns 0 on success, 1 when the directory or summary source cannot be read or validated, and 2 for missing arguments, extra arguments, or invalid options.
+Prints the report's compact grouped-defect summary without changing any file. Human output is kind-labelled and puts likely defects before detector findings. When the site rate-limited or challenged the scan, a `WARNING: This capture is not representative...` line and its evidence lead the output (and the `vqa scan` summary); see [not-representative captures](report-formats.md#not-representative-captures). `--json` prints the exact one-line `agent-summary.json` document when present. For grouped format-2 reports created before that artifact was introduced, the command derives the same schema-1 document from `issues.json.groups` in memory and writes nothing. The command confines its read to the supplied link-free report directory. It returns 0 on success, 1 when the directory or summary source cannot be read or validated, and 2 for missing arguments, extra arguments, or invalid options.
 
 ## `baseline`
 

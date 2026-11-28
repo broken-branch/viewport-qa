@@ -31,6 +31,7 @@ import { createTargetPolicy } from "./target-policy.js";
 import { compatibleBrowserExecutablePath } from "./browser-manager.js";
 import { launchSandboxedChromium } from "./browser-launch.js";
 import { buildAgentSummary } from "./agent-summary.js";
+import { summarizeCaptureWarnings } from "./capture-quality.js";
 import { renderContactSheetHtml } from "./contact-sheet.js";
 import { scanPage } from "./scan-page.js";
 import { prepareScenarios } from "./scenarios.js";
@@ -219,6 +220,7 @@ async function scanInto(options: ScanOptions): Promise<Report> {
   const viewports = successfulPages.flatMap((page) => page.viewports);
   const issues = successfulPages.flatMap((page) => page.issues);
   const groups = groupIssuesAcrossViewports(issues, viewports, options.url);
+  const captureWarning = summarizeCaptureWarnings(viewports, options.url);
 
   const description = adapter.describe();
   const report: Report = {
@@ -238,6 +240,7 @@ async function scanInto(options: ScanOptions): Promise<Report> {
     groups,
     ...(scenarios ? { scenarios } : {}),
     pages,
+    ...(captureWarning ? { captureWarning } : {}),
   };
 
   if (options.baselineDir) {

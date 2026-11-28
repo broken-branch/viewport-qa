@@ -7,6 +7,14 @@ export {
 } from "./agent-summary.js";
 export { renderContactSheetHtml } from "./contact-sheet.js";
 export {
+  assessCapture,
+  CAPTURE_QUALITY_THRESHOLDS,
+  CAPTURE_WARNING_MESSAGE,
+  captureWarningLines,
+  matchChallengeText,
+  summarizeCaptureWarnings,
+} from "./capture-quality.js";
+export {
   attemptedScenarioSteps,
   parseScenarioRecipe,
   prepareScenarios,

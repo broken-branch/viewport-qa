@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import {
   buildAgentSummary,
+  captureWarningLines,
   DEFAULT_MAX_DEPTH,
   DEFAULT_MAX_PAGES,
   DEVICE_CLASS_IDS,
@@ -298,10 +299,13 @@ async function runScan(argv: string[]): Promise<number> {
     await shutdownActiveModelCliProcesses();
     return 130;
   }
+  for (const line of captureWarningLines(report.captureWarning)) {
+    console.log(`[vqa] ${line}`);
+  }
   console.log(
     `[vqa] done: ${report.pages?.filter((page) => page.status === "success").length ?? 1} page(s), ${report.pages?.filter((page) => page.status === "failed").length ?? 0} failed; ${report.issues.length} unique issue(s) (${report.issues.reduce((sum, issue) => sum + issue.instanceCount, 0)} raw hit(s)); report at ${outDir}/report.html`,
   );
-  for (const line of formatAgentSummaryHuman(buildAgentSummary(report))) {
+  for (const line of formatAgentSummaryHuman(buildAgentSummary(report), { includeCaptureWarning: false })) {
     console.log(line);
   }
   if (report.comparison) {

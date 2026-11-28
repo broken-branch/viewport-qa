@@ -325,7 +325,47 @@ export interface AgentSummary {
   artifactType: "vqa-agent-summary";
   schemaVersion: typeof AGENT_SUMMARY_SCHEMA_VERSION;
   sourceReport: "issues.json";
+  /** Copied from `issues.json`; present only when the scan was rate-limited or challenged. */
+  captureWarning?: CaptureWarning;
   defects: AgentSummaryDefect[];
+}
+
+/** Why a capture is not a fair picture of the site. */
+export type CaptureWarningSignal = "rate-limited" | "access-denied" | "challenge-page";
+
+/** Same-origin response accounting for one capture (counts only; no URLs or bodies). */
+export interface CaptureNetworkSummary {
+  /** Same-origin responses and failed requests observed, including the page document. */
+  sameOriginRequests: number;
+  /** Same-origin responses answered 429 Too Many Requests. */
+  rateLimited: number;
+  /** Same-origin responses answered 403 Forbidden. */
+  forbidden: number;
+  /** HTTP status of the page document itself, when the browser reported one. */
+  documentStatus?: number;
+}
+
+/** One capture judged not representative, with the evidence for that judgement. */
+export interface CaptureWarningEvidence {
+  signals: CaptureWarningSignal[];
+  /** Plain-language evidence, such as "43 of 51 same-origin requests got 429". */
+  evidence: string;
+}
+
+/**
+ * Present when at least one capture looks rate-limited or challenged rather
+ * than the site's normal page. Findings are still reported; this tells a
+ * reader they may describe the block page, not the site.
+ */
+export interface CaptureWarning {
+  kind: "not-representative";
+  signals: CaptureWarningSignal[];
+  /** Lead sentence for summaries, review headers, and handoffs. */
+  message: string;
+  /** One line per affected capture, prefixed with its page and size. */
+  evidence: string[];
+  affectedCaptures: number;
+  totalCaptures: number;
 }
 
 export interface ViewportResult {
@@ -344,6 +384,10 @@ export interface ViewportResult {
   rawIssueCount: number;
   /** Explicit accounting when hostile page activity exceeded capture bounds. */
   behaviourCapture?: BehaviourCaptureSummary;
+  /** Same-origin response accounting; absent on reports written before it existed. */
+  network?: CaptureNetworkSummary;
+  /** Present only when this capture looks rate-limited or challenged. */
+  captureWarning?: CaptureWarningEvidence;
 }
 
 export type PageScanResult =
@@ -423,6 +467,8 @@ export interface Report {
   pages?: PageScanResult[];
   baseline?: BaselineMarker;
   comparison?: RunComparison;
+  /** Present only when the site rate-limited or challenged the scan. */
+  captureWarning?: CaptureWarning;
 }
 
 export type DecisionAction = "approve" | "reject" | "message";
@@ -483,6 +529,8 @@ export interface ReviewManifest {
     report_schema_version: ReportFormatVersion; manifest_schema_version: 1; review_state_schema_version: typeof REVIEW_STATE_SCHEMA_VERSION };
   pages: ReviewManifestPage[]; states: ReviewManifestState[]; assets: ReviewAsset[];
   issues: ReviewManifestIssue[]; captures: ReviewManifestCapture[]; audit_verdict: AuditVerdict;
+  /** Present only when the site rate-limited or challenged the scan; older manifests lack it. */
+  capture_warning?: CaptureWarning;
 }
 /** What the reviewer decided about one manifest issue (a concern across every capture it appears on). */
 export type IssueReviewStatus = "export" | "dismissed";
@@ -547,7 +595,10 @@ export interface PortableReviewBundle {
   export_policy_id: "vq-export-identity-v1"; export_id: string; exported_at: string;
   review_state_sha256: string; source_report: ReviewManifest["source_report"] & {
     manifest_sha256: string; run_id: string };
-  audit_verdict: AuditVerdict; assets: PortableBundleAsset[]; items: PortableBundleItem[];
+  audit_verdict: AuditVerdict;
+  /** Copied from the manifest; present only when the site rate-limited or challenged the scan. */
+  capture_warning?: CaptureWarning;
+  assets: PortableBundleAsset[]; items: PortableBundleItem[];
   /** Per-screenshot behaviour summaries that were not dismissed; absent when the run has none. */
   behaviour_summaries?: PortableBehaviourSummary[];
 }

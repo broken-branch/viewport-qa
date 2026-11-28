@@ -13,6 +13,7 @@ import {
 import { basename, isAbsolute, join, resolve, sep } from "node:path";
 import {
   behaviourSummaryText,
+  captureWarningLines,
   describeViewport,
   isLinkFreeExistingPath,
   renderHumanHandoffPdf,
@@ -568,6 +569,8 @@ export function createHumanHandoffContent(options: HumanHandoffContentOptions): 
   const summaries = behaviourSummaries(manifest, reviewState);
   const lists = summaries.filter((summary) => summary.list_included).length;
   const lines = ["VIEWPORT QA HANDOFF", ""];
+  const warning = captureWarningLines(manifest.capture_warning);
+  if (warning.length > 0) lines.push(...warning, "");
   const pages = manifest.pages.slice().sort((left, right) => left.label.localeCompare(right.label) || left.url.localeCompare(right.url));
   lines.push(`${selected.length} issue${selected.length === 1 ? "" : "s"}${lists ? ` and ${lists} behaviour list${lists === 1 ? "" : "s"}` : ""} selected by the reviewer.`, "");
   pages.forEach((page) => {
@@ -756,6 +759,7 @@ function preparePortableBundleContent(options: PortableBundleContentOptions): {
     review_state_sha256: digest,
     source_report: { ...manifest.source_report, manifest_sha256: manifestSha256, run_id: manifest.run_id },
     audit_verdict: manifest.audit_verdict,
+    ...(manifest.capture_warning ? { capture_warning: manifest.capture_warning } : {}),
     assets,
     items,
     ...(summaries.length ? { behaviour_summaries: summaries } : {}),

@@ -1,4 +1,5 @@
 import type { Report } from "@vqa/contract";
+import { leadEvidenceLines } from "./capture-quality.js";
 import { describeViewport } from "./viewports.js";
 
 function escapeHtml(value: string): string {
@@ -43,6 +44,7 @@ export function renderContactSheetHtml(report: Report): string {
     h1 { margin: 0 0 1rem; font-size: 1.4rem; }
     .capture-group + .capture-group { margin-top: 2rem; }
     h2 { font-size: 1.1rem; }
+    .capture-warning { margin: 0 0 1rem; padding: 0.75rem 1rem; border: 2px solid #c0392b; border-radius: 0.5rem; }
     .capture-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem; align-items: start; }
     figure { margin: 0; padding: 0.75rem; border: 1px solid ButtonBorder; border-radius: 0.5rem; background: Canvas; }
     img { display: block; width: 100%; height: auto; border: 1px solid ButtonBorder; background: white; }
@@ -52,6 +54,7 @@ export function renderContactSheetHtml(report: Report): string {
 </head>
 <body>
   <h1>Full-page screenshots</h1>
+  ${report.captureWarning ? `<p class="capture-warning" role="note"><strong>${escapeHtml(report.captureWarning.message)}</strong> ${leadEvidenceLines(report.captureWarning).map(escapeHtml).join(" · ")}</p>` : ""}
   <main>${groups}</main>
 </body>
 </html>
