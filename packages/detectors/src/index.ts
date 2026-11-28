@@ -54,6 +54,94 @@ function childrenByParent(
 }
 
 const SCROLLABLE = new Set(["auto", "scroll", "overlay"]);
+const CLIPS_HORIZONTALLY = new Set(["hidden", "clip", ...SCROLLABLE]);
+
+// ---------------------------------------------------------------------------
+// carousel tracks (Swiper, Splide, scroll-snap strips, marquees)
+// ---------------------------------------------------------------------------
+
+/**
+ * "moved": the track's clip is a scroll container, or the track carries a
+ * transform (every slider library and CSS marquee positions its track that
+ * way) and looks like a slider: at least three slides, or a box at least
+ * 1.5x its clip's width. A transform alone is not enough (translateZ(0),
+ * scale, a translateY reveal). "static": only the shape matches, which a row
+ * of controls cut off by its parent can share.
+ */
+type CarouselTrack = "moved" | "static";
+
+const CAROUSEL_MIN_SLIDES = 3;
+const CAROUSEL_WIDE_TRACK_RATIO = 1.5;
+/** Neighbouring slides may meet at the edge by at most this share of the narrower element's width. */
+const CAROUSEL_EDGE_OVERLAP_SHARE = 0.2;
+
+/** Items share one horizontal row: each starts right of the previous one, on a common band. */
+function inOneRow(items: ElementMetric[]): boolean {
+  const sorted = [...items].sort((a, b) => a.rect.x - b.rect.x);
+  for (let i = 1; i < sorted.length; i++) {
+    const a = sorted[i - 1]!;
+    const b = sorted[i]!;
+    const verticalOverlap =
+      Math.min(a.rect.y + a.rect.height, b.rect.y + b.rect.height) - Math.max(a.rect.y, b.rect.y);
+    if (b.rect.x <= a.rect.x || verticalOverlap < Math.min(a.rect.height, b.rect.height) * 0.5) return false;
+  }
+  return true;
+}
+
+/**
+ * A carousel track is a row of two or more slides clipped horizontally by
+ * the track itself or its parent (the library's viewport), with at least one
+ * slide wholly outside that clip: there are more slides than fit, and the
+ * carousel shows them by moving. Slides running past the track's box and
+ * neighbouring slides touching are how it works, not a broken layout.
+ */
+function carouselTracks(
+  elements: ElementMetric[],
+  byParent: Map<number, ElementMetric[]>,
+): Map<number, CarouselTrack> {
+  const tracks = new Map<number, CarouselTrack>();
+  for (const track of elements) {
+    if (!track.visible) continue;
+    const parent = track.parent >= 0 ? elements[track.parent] : undefined;
+    const clip = CLIPS_HORIZONTALLY.has(track.overflowX)
+      ? track
+      : parent && CLIPS_HORIZONTALLY.has(parent.overflowX) ? parent : undefined;
+    if (!clip || clip.tag === "html" || clip.tag === "body") continue;
+    const box = clip.visibleRect;
+    if (box.width <= 0) continue;
+    const slides = (byParent.get(track.index) ?? []).filter(
+      (child) => child.rect.width > 0 && child.rect.height > 0,
+    );
+    if (slides.length < 2 || !inOneRow(slides)) continue;
+    const hiddenSlide = slides.some(
+      (slide) =>
+        slide.rect.x >= box.x + box.width - 1 ||
+        slide.rect.x + slide.rect.width <= box.x + 1,
+    );
+    if (!hiddenSlide) continue;
+    const slider =
+      track.transformed &&
+      (slides.length >= CAROUSEL_MIN_SLIDES || track.rect.width >= clip.rect.width * CAROUSEL_WIDE_TRACK_RATIO);
+    tracks.set(track.index, slider || SCROLLABLE.has(clip.overflowX) ? "moved" : "static");
+  }
+  return tracks;
+}
+
+/** The nearest carousel track above `element`, and which of its slides holds it. */
+function carouselSlideOf(
+  elements: ElementMetric[],
+  tracks: Map<number, CarouselTrack>,
+  element: ElementMetric,
+): { track: number; slide: number } | undefined {
+  let child = element.index;
+  let cursor = element.parent;
+  while (cursor !== -1) {
+    if (tracks.has(cursor)) return { track: cursor, slide: child };
+    child = cursor;
+    cursor = elements[cursor]?.parent ?? -1;
+  }
+  return undefined;
+}
 
 // ---------------------------------------------------------------------------
 // page-overflow: the document is wider than the viewport (horizontal scroll)
@@ -104,6 +192,7 @@ const OVERFLOW_PAINT_TOLERANCE = 5;
 
 export const detectElementOverflow: Detector = ({ elements }) => {
   const issues: DetectedIssue[] = [];
+  const tracks = carouselTracks(elements, childrenByParent(elements));
   for (const element of elements) {
     if (!element.visible || element.srOnly) continue;
     if (element.tag === "html" || element.tag === "body") continue; // covered by page-overflow
@@ -135,12 +224,18 @@ export const detectElementOverflow: Detector = ({ elements }) => {
         Math.min(rect.x + rect.width, clipRight) > right + 1,
     );
     if (!paintedCulprit && !directTextSpills) continue;
+    // Slides past a carousel track's box are the carousel working; a slide
+    // whose own content spills is still reported on that slide.
+    const track = directTextSpills ? undefined : tracks.get(element.index);
+    if (track === "moved") continue;
     const source = paintedCulprit ?? element;
     issues.push({
       type: "element-overflow",
       severity: "medium",
-      confidence: "high",
-      confidenceReasons: ["Rendered content crosses the container boundary by more than the layout-noise tolerance."],
+      confidence: track === "static" ? "needs-confirmation" : "high",
+      confidenceReasons: track === "static"
+        ? ["A row of items runs past a clipping parent like a carousel track, but nothing moves it; confirm visually."]
+        : ["Rendered content crosses the container boundary by more than the layout-noise tolerance."],
       selector: element.selector,
       semanticName: source.semanticName,
       elementFingerprint: `visible-spill:${source.elementFingerprint}`,
@@ -228,6 +323,10 @@ export const detectOverlap: Detector = ({ elements }) => {
         (element.hasDirectText || element.interactive || element.tag === "img"),
     )
     .slice(0, OVERLAP_CANDIDATE_CAP);
+  const tracks = carouselTracks(elements, childrenByParent(elements));
+  const slides = new Map(
+    candidates.map((element) => [element.index, carouselSlideOf(elements, tracks, element)]),
+  );
   const issues: DetectedIssue[] = [];
   for (let i = 0; i < candidates.length; i++) {
     for (let j = i + 1; j < candidates.length; j++) {
@@ -246,6 +345,11 @@ export const detectOverlap: Detector = ({ elements }) => {
       // A fixed layer (modal, cookie banner, sticky bar) sits over the page by
       // design; only elements in the same layer can collide.
       if (a.inFixedLayer !== b.inFixedLayer) continue;
+      const slideA = slides.get(a.index);
+      const slideB = slides.get(b.index);
+      const acrossSlides =
+        slideA !== undefined && slideB !== undefined &&
+        slideA.track === slideB.track && slideA.slide !== slideB.slide;
       // Text or a control laid over a photo is composition, not a collision.
       if (MEDIA_TAGS.has(a.tag) !== MEDIA_TAGS.has(b.tag)) {
         const [media, laid] = MEDIA_TAGS.has(a.tag) ? [a, b] : [b, a];
@@ -265,6 +369,17 @@ export const detectOverlap: Detector = ({ elements }) => {
       const height = bottom - top;
       if (width < OVERLAP_MIN_DIM || height < OVERLAP_MIN_DIM) continue;
       if (width * height < OVERLAP_MIN_AREA) continue;
+      // Neighbouring slides of a moved carousel meet at the edge by design
+      // (an emphasised active slide, coverflow). A deeper overlap (negative
+      // margin, wrong spacing) stays a finding, at needs-confirmation below.
+      // Depth is measured on the unclipped boxes, so a slide half hidden by
+      // the carousel's viewport does not make a deep overlap look shallow.
+      const edgeOfMovedTrack =
+        acrossSlides &&
+        tracks.get(slideA!.track) === "moved" &&
+        Math.min(a.rect.x + a.rect.width, b.rect.x + b.rect.width) - Math.max(a.rect.x, b.rect.x) <=
+          Math.min(a.rect.width, b.rect.width) * CAROUSEL_EDGE_OVERLAP_SHARE;
+      if (edgeOfMovedTrack) continue;
       // Severity calibration: one box sitting almost entirely inside/over the
       // other is usually an intentional overlay/badge -> medium; a partial
       // collision of two content boxes is the genuinely broken case -> high.
@@ -278,7 +393,7 @@ export const detectOverlap: Detector = ({ elements }) => {
         a.transformed ||
         b.transformed;
       const obstructsControl = a.interactive || b.interactive;
-      const confidence = !obstructsControl && (positionedComposition || contained)
+      const confidence = acrossSlides || (!obstructsControl && (positionedComposition || contained))
         ? "needs-confirmation" as const
         : "high" as const;
       issues.push({
@@ -287,7 +402,11 @@ export const detectOverlap: Detector = ({ elements }) => {
         confidence,
         confidenceReasons: confidence === "high"
           ? ["Independent text or control regions visibly intersect without an intentional composition signal."]
-          : ["Positioning, transforms, or near-containment can indicate intentional layering; confirm visually."],
+          : acrossSlides
+            ? [tracks.get(slideA!.track) === "moved"
+              ? "Slides of a carousel track overlap by more than an edge; confirm visually."
+              : "Neighbouring slides of a carousel-shaped row touch, but nothing moves the row; confirm visually."]
+            : ["Positioning, transforms, or near-containment can indicate intentional layering; confirm visually."],
         selector: a.selector,
         otherSelector: b.selector,
         description:
@@ -589,6 +708,7 @@ export const detectClippedText: Detector = ({ elements }) => {
 
 export const detectOffscreenInteractive: Detector = ({ page, elements }) => {
   const issues: DetectedIssue[] = [];
+  const tracks = carouselTracks(elements, childrenByParent(elements));
   for (const element of elements) {
     if (!element.visible || !element.interactive) continue;
     const { x, y, width, height } = element.rect;
@@ -616,6 +736,10 @@ export const detectOffscreenInteractive: Detector = ({ page, elements }) => {
     // Anything parked thousands of pixels off-canvas (left: -9999px) was hidden
     // on purpose; a layout bug lands a control a few hundred pixels out.
     if (right <= -2000 || bottom <= -2000) continue;
+    // A control on a slide the carousel has moved out of view comes back when
+    // the carousel moves (arrows, swipe, autoplay).
+    const slide = element.position === "fixed" ? undefined : carouselSlideOf(elements, tracks, element);
+    if (slide && tracks.get(slide.track) === "moved") continue;
     issues.push({
       type: "offscreen-interactive",
       severity: "high",

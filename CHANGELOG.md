@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Carousels are no longer reported as broken layout. On a moving Swiper, Splide, scroll-snap or marquee track, three findings are skipped: `element-overflow` for slides running past the track's box, `overlap` where neighbouring slides meet at the edge (up to 20% of the narrower element's width), and `offscreen-interactive` for links and buttons on slides moved out of view. Slides that overlap more deeply are still reported as `overlap`, at needs-confirmation. A carousel-shaped row that nothing moves, or that has only a transform and does not look like a slider (fewer than three slides and a track under 1.5x its clip's width), keeps its `element-overflow` and `overlap` findings at needs-confirmation instead of high. An overlap inside one slide, or a row spilling out of an unclipped wrapper, is still reported as before.
+
 ## 0.5.0 — 2026-09-20
 
 First public release, published to npm as `viewport-qa`.

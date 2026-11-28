@@ -758,3 +758,181 @@ describe("layered-for-effect compositions", () => {
     expect(issues.map((issue) => issue.selector)).toEqual(["button#lost"]);
   });
 });
+
+describe("carousel tracks", () => {
+  /** `rect` clipped to `clip`, as the collector's visibleRect. */
+  function clipTo(rect: ElementMetric["rect"], clip: ElementMetric["rect"] | null) {
+    if (!clip) return rect;
+    const x = Math.max(rect.x, clip.x);
+    const y = Math.max(rect.y, clip.y);
+    const right = Math.min(rect.x + rect.width, clip.x + clip.width);
+    const bottom = Math.min(rect.y + rect.height, clip.y + clip.height);
+    return right > x && bottom > y ? { x, y, width: right - x, height: bottom - y } : { x, y, width: 0, height: 0 };
+  }
+
+  /**
+   * The shape a mounted Swiper leaves in a 390px page (fixtures/carousels.html):
+   * a 360px clipping viewport, a flex track moved by `shift`, 160px slides
+   * 6px apart, each with a title and a link, and an active slide scaled 1.2
+   * so its title reaches 10px into the next slide's. `inset` narrows the
+   * track inside its clip (Splide's padding option, a scroll-snap strip's
+   * padding-inline).
+   */
+  function carousel({
+    clipOverflow = "hidden",
+    transformed = true,
+    shift = -332,
+    inset = 0,
+    active = 2,
+    slideCount = 6,
+    slideWidth = 160,
+    pitch = slideWidth + 6,
+  }: {
+    clipOverflow?: string;
+    transformed?: boolean;
+    shift?: number;
+    inset?: number;
+    active?: number;
+    slideCount?: number;
+    slideWidth?: number;
+    pitch?: number;
+  } = {}): ElementMetric[] {
+    const elements: ElementMetric[] = [];
+    const add = (overrides: Partial<ElementMetric>, clip: ElementMetric["rect"] | null) => {
+      const rect = overrides.rect!;
+      const element = el({
+        index: elements.length,
+        hasDirectText: false,
+        textRects: [],
+        clipRect: clip,
+        ...overrides,
+        visibleRect: clipTo(rect, clip),
+      });
+      elements.push(element);
+      return element;
+    };
+    const viewport = add({
+      selector: "div#carousel",
+      overflowX: clipOverflow,
+      rect: { x: 15, y: 0, width: 360, height: 230 },
+    }, null);
+    const clip = clipOverflow === "visible" ? null : viewport.rect;
+    const trackWidth = 360 - inset * 2;
+    const track = add({
+      parent: viewport.index,
+      selector: "div#track",
+      display: "flex",
+      transformed,
+      rect: { x: 15 + inset + shift, y: 10, width: trackWidth, height: 200 },
+      clientWidth: trackWidth,
+      scrollWidth: (slideCount - 1) * pitch + slideWidth,
+    }, clip);
+    for (let s = 0; s < slideCount; s++) {
+      const scale = s === active ? 1.2 : 1;
+      const x = track.rect.x + pitch * s - (slideWidth * (scale - 1)) / 2;
+      const width = slideWidth * scale;
+      const slide = add({
+        parent: track.index,
+        selector: `div#slide-${s}`,
+        transformed: s === active,
+        rect: { x, y: 10 - (200 * (scale - 1)) / 2, width, height: 200 * scale },
+        clientWidth: slideWidth,
+      }, clip);
+      add({
+        parent: slide.index,
+        selector: `h3#title-${s}`,
+        hasDirectText: true,
+        rect: { x, y: s === active ? 120 : 124, width, height: s === active ? 29 : 24 },
+      }, clip);
+      add({
+        parent: slide.index,
+        tag: "a",
+        selector: `a#link-${s}`,
+        interactive: true,
+        hasDirectText: true,
+        rect: { x, y: 170, width: 50, height: 30 },
+      }, clip);
+    }
+    return elements;
+  }
+
+  const selectors = (issues: { selector: string; otherSelector?: string }[]) =>
+    issues.map((issue) => issue.otherSelector ? `${issue.selector} <> ${issue.otherSelector}` : issue.selector);
+
+  it("does not report a moved Swiper track as overflowing its box", () => {
+    expect(detectElementOverflow(snap(carousel()))).toEqual([]);
+  });
+
+  it("does not report neighbouring slides of a moved track as overlapping", () => {
+    expect(detectOverlap(snap(carousel()))).toEqual([]);
+  });
+
+  it("does not report links on slides moved out of view as unreachable", () => {
+    expect(detectOffscreenInteractive(snap(carousel()))).toEqual([]);
+  });
+
+  it("treats a peeking Splide track and a scroll-snap strip's inner list as tracks", () => {
+    // Splide: the list is translated inside a padded overflow:hidden track.
+    expect(detectElementOverflow(snap(carousel({ inset: 40, shift: -288 })))).toEqual([]);
+    // Scroll-snap: the list is not transformed; the scroller around it moves.
+    expect(detectElementOverflow(snap(carousel({ clipOverflow: "auto", transformed: false, inset: 16, shift: 0, active: -1 }))))
+      .toEqual([]);
+  });
+
+  it("still reports an overlap inside one slide", () => {
+    const elements = carousel();
+    const slide = elements.find((element) => element.selector === "div#slide-3")!;
+    const button = el({
+      index: elements.length, parent: slide.index, tag: "button", selector: "button#add",
+      interactive: true, rect: { x: 181, y: 20, width: 140, height: 40 },
+    });
+    const caption = el({
+      index: elements.length + 1, parent: slide.index, selector: "p#caption",
+      rect: { x: 201, y: 44, width: 120, height: 24 },
+    });
+    const issues = detectOverlap(snap([...elements, button, caption]));
+    expect(selectors(issues)).toEqual(["button#add <> p#caption"]);
+    expect(issues[0]!.confidence).toBe("high");
+  });
+
+  it("still reports a row of cards spilling out of an unclipped wrapper", () => {
+    const issues = detectElementOverflow(snap(carousel({ clipOverflow: "visible", transformed: false, shift: 0, inset: 40, active: -1 })));
+    expect(selectors(issues)).toEqual(["div#track"]);
+    expect(issues[0]!.confidence).toBe("high");
+  });
+
+  it("still reports a row cut off by its parent when no slide is wholly hidden", () => {
+    const issues = detectElementOverflow(snap(carousel({ transformed: true, shift: 0, inset: 40, active: -1, slideCount: 2 })));
+    expect(selectors(issues)).toEqual(["div#track"]);
+    expect(issues[0]!.confidence).toBe("high");
+  });
+
+  it("still reports slides of a moved track that overlap deeply, at needs-confirmation", () => {
+    // Eight 160px slides 64px apart (a negative margin): neighbours overlap by
+    // 96px (60%), not at the edge. Slides 6 and 7 are wholly hidden; slide 5
+    // shows only 40px, and its overlap with slide 4 still counts as deep.
+    const issues = detectOverlap(snap(carousel({ pitch: 64, shift: 0, active: -1, slideCount: 8 })));
+    expect(selectors(issues)).toEqual(expect.arrayContaining(["h3#title-0 <> h3#title-1", "h3#title-4 <> h3#title-5"]));
+    expect(issues.every((issue) => issue.type === "overlap" && issue.confidence === "needs-confirmation")).toBe(true);
+  });
+
+  it("downgrades a transformed two-card row that does not look like a slider, instead of skipping it", () => {
+    // An overflow:hidden padded section with a translateZ(0) row of two 300px
+    // cards: the first runs 20px past the row, the second is wholly hidden.
+    // Two slides and a track no wider than its clip: the transform alone does
+    // not make it a carousel.
+    const issues = detectElementOverflow(snap(carousel({ shift: 0, inset: 40, active: -1, slideCount: 2, slideWidth: 300, pitch: 320 })));
+    expect(selectors(issues)).toEqual(["div#track"]);
+    expect(issues[0]!.confidence).toBe("needs-confirmation");
+  });
+
+  it("downgrades a carousel-shaped row that nothing moves to needs-confirmation", () => {
+    const elements = carousel({ transformed: false, shift: 0, inset: 40, active: 1 });
+    const overflow = detectElementOverflow(snap(elements));
+    expect(selectors(overflow)).toEqual(["div#track"]);
+    expect(overflow[0]!.confidence).toBe("needs-confirmation");
+    const overlap = detectOverlap(snap(elements));
+    expect(selectors(overlap)).toEqual(["h3#title-0 <> h3#title-1"]);
+    expect(overlap.every((issue) => issue.confidence === "needs-confirmation")).toBe(true);
+  });
+});

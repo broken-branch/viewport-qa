@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carousel fixture</title>
+<!--
+  Carousel noise canary (issue #9). The markup reproduces the DOM and CSS
+  shape that Swiper, Splide, a plain CSS scroll-snap strip and a CSS marquee
+  leave in the page once mounted (written from the libraries' documented class
+  structure; no library code is loaded). None of the carousels is a defect.
+
+  The "cc-defect-*" sections are real defects next to the carousels and must
+  still be reported: an overlap inside one slide and a row of cards spilling
+  out of an unclipped wrapper.
+-->
+<style>
+  body { margin: 8px; font: 16px/1.5 sans-serif; color: #111; background: #fff; }
+  section { margin: 0 0 32px; }
+  h2 { font-size: 20px; margin: 0 0 8px; }
+  .photo { display: block; width: 100%; height: 120px; background: #8ab; }
+  .slide-title { font-size: 16px; margin: 4px 0; }
+  .slide-link { display: inline-block; padding: 4px 8px; color: #fff; background: #134; }
+
+  /* Swiper (swiper/css core): container clips, wrapper is the moved flex track. */
+  .swiper { margin-left: auto; margin-right: auto; position: relative; overflow: hidden; list-style: none; padding: 0; z-index: 1; display: block; width: 360px; }
+  .swiper-wrapper { position: relative; width: 100%; height: 100%; z-index: 1; display: flex; transition-property: transform; transition-timing-function: ease; box-sizing: content-box; }
+  .swiper-slide { flex-shrink: 0; width: 100%; height: 100%; position: relative; transition-property: transform; display: block; }
+  /* Site CSS: the active slide is emphasised. */
+  .swiper-slide-active { transform: scale(1.2); z-index: 2; }
+  .swiper-button-prev, .swiper-button-next { position: absolute; top: 40px; width: 28px; height: 40px; z-index: 10; background: rgba(0,0,0,.4); border: 0; color: #fff; }
+  .swiper-button-prev { left: 4px; }
+  .swiper-button-next { right: 4px; }
+  .swiper-pagination { text-align: center; margin-top: 8px; }
+  .swiper-pagination-bullet { display: inline-block; width: 10px; height: 10px; margin: 0 4px; border-radius: 50%; background: #444; border: 0; padding: 0; }
+
+  /* Splide (splide-core.min.css) with the `padding` option (peek) on the track. */
+  .splide { position: relative; visibility: visible; width: 360px; }
+  .splide__track { position: relative; z-index: 0; overflow: hidden; padding: 20px 40px; }
+  .splide__list { backface-visibility: hidden; display: flex; height: 100%; margin: 0 !important; padding: 0 !important; }
+  .splide__slide { backface-visibility: hidden; box-sizing: border-box; flex-shrink: 0; list-style-type: none !important; margin: 0; position: relative; }
+  .splide__slide.is-active { transform: scale(1.15); z-index: 1; }
+
+  /* Plain CSS scroll-snap strip with an inner list. */
+  .snap { overflow-x: auto; scroll-snap-type: x mandatory; padding-inline: 16px; width: 360px; box-sizing: border-box; }
+  .snap__list { display: flex; gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .snap__item { flex: 0 0 70%; scroll-snap-align: start; }
+
+  /* CSS marquee: translateX animation inside an overflow:hidden strip. */
+  .marquee { overflow: hidden; padding-inline: 24px; width: 360px; box-sizing: border-box; }
+  .marquee__track { display: flex; gap: 32px; animation: marquee 20s linear infinite; }
+  .marquee__item { flex-shrink: 0; white-space: nowrap; font-weight: 700; }
+  @keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+  /* Real defects. */
+  .cc-row { display: flex; width: 200px; border: 1px solid #999; }
+  .cc-card { flex: 0 0 110px; padding: 4px; box-sizing: border-box; }
+</style>
+</head>
+<body>
+  <main>
+    <section id="cc-swiper-section">
+      <h2>Swiper</h2>
+      <div class="swiper swiper-initialized swiper-horizontal" id="cc-swiper">
+        <div class="swiper-wrapper" id="cc-swiper-wrapper" style="transition-duration: 0ms; transform: translate3d(-332px, 0px, 0px);">
+          <div class="swiper-slide" role="group" aria-label="1 / 6" style="width: 160px; margin-right: 6px;"><div class="photo"></div><h3 class="slide-title">Linen shirt</h3><a class="slide-link" href="#shirt">Shop</a></div>
+          <div class="swiper-slide swiper-slide-prev" role="group" aria-label="2 / 6" style="width: 160px; margin-right: 6px;"><div class="photo"></div><h3 class="slide-title">Wool coat</h3><a class="slide-link" href="#coat">Shop</a></div>
+          <div class="swiper-slide swiper-slide-active" role="group" aria-label="3 / 6" style="width: 160px; margin-right: 6px;"><div class="photo"></div><h3 class="slide-title">Rain jacket</h3><a class="slide-link" href="#jacket">Shop</a></div>
+          <div class="swiper-slide swiper-slide-next" role="group" aria-label="4 / 6" style="width: 160px; margin-right: 6px;"><div class="photo"></div><h3 class="slide-title">Knit sweater</h3><a class="slide-link" href="#sweater">Shop</a></div>
+          <div class="swiper-slide" role="group" aria-label="5 / 6" style="width: 160px; margin-right: 6px;"><div class="photo"></div><h3 class="slide-title">Denim jeans</h3><a class="slide-link" href="#jeans">Shop</a></div>
+          <div class="swiper-slide" role="group" aria-label="6 / 6" style="width: 160px; margin-right: 6px;"><div class="photo"></div><h3 class="slide-title">Canvas shoes</h3><a class="slide-link" href="#shoes">Shop</a></div>
+        </div>
+        <div class="swiper-pagination swiper-pagination-bullets swiper-pagination-horizontal">
+          <button class="swiper-pagination-bullet" aria-label="Go to slide 1"></button><button class="swiper-pagination-bullet" aria-label="Go to slide 2"></button><button class="swiper-pagination-bullet swiper-pagination-bullet-active" aria-label="Go to slide 3" aria-current="true"></button><button class="swiper-pagination-bullet" aria-label="Go to slide 4"></button>
+        </div>
+      </div>
+    </section>
+
+    <section id="cc-splide-section">
+      <h2>Splide</h2>
+      <div class="splide is-initialized splide--slide splide--ltr" id="cc-splide" role="region" aria-roledescription="carousel" aria-label="Featured">
+        <div class="splide__track splide__track--slide splide__track--ltr" id="cc-splide-track">
+          <ul class="splide__list" id="cc-splide-list" role="presentation" style="transform: translateX(-288px);">
+            <li class="splide__slide" id="cc-splide01" role="group" aria-roledescription="slide" aria-label="1 of 5" style="margin-right: 8px; width: 280px;"><div class="photo"></div><h3 class="slide-title">Morning run</h3><a class="slide-link" href="#run">Read</a></li>
+            <li class="splide__slide is-active is-visible" id="cc-splide02" role="group" aria-roledescription="slide" aria-label="2 of 5" style="margin-right: 8px; width: 280px;"><div class="photo"></div><h3 class="slide-title">Trail notes</h3><a class="slide-link" href="#trail">Read</a></li>
+            <li class="splide__slide is-visible" id="cc-splide03" role="group" aria-roledescription="slide" aria-label="3 of 5" style="margin-right: 8px; width: 280px;"><div class="photo"></div><h3 class="slide-title">Gear review</h3><a class="slide-link" href="#gear">Read</a></li>
+            <li class="splide__slide" id="cc-splide04" role="group" aria-roledescription="slide" aria-label="4 of 5" style="margin-right: 8px; width: 280px;"><div class="photo"></div><h3 class="slide-title">Race day</h3><a class="slide-link" href="#race">Read</a></li>
+            <li class="splide__slide" id="cc-splide05" role="group" aria-roledescription="slide" aria-label="5 of 5" style="margin-right: 8px; width: 280px;"><div class="photo"></div><h3 class="slide-title">Recovery</h3><a class="slide-link" href="#recovery">Read</a></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="cc-snap-section">
+      <h2>Scroll-snap strip</h2>
+      <div class="snap" id="cc-snap">
+        <ul class="snap__list" id="cc-snap-list">
+          <li class="snap__item"><div class="photo"></div><p class="slide-title">Lisbon</p></li>
+          <li class="snap__item"><div class="photo"></div><p class="slide-title">Porto</p></li>
+          <li class="snap__item"><div class="photo"></div><p class="slide-title">Faro</p></li>
+          <li class="snap__item"><div class="photo"></div><p class="slide-title">Braga</p></li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="cc-marquee-section">
+      <h2>Marquee</h2>
+      <div class="marquee" id="cc-marquee">
+        <div class="marquee__track" id="cc-marquee-track">
+          <span class="marquee__item">Acme</span><span class="marquee__item">Globex</span><span class="marquee__item">Initech</span><span class="marquee__item">Umbrella</span><span class="marquee__item">Hooli</span>
+          <span class="marquee__item" aria-hidden="true">Acme</span><span class="marquee__item" aria-hidden="true">Globex</span><span class="marquee__item" aria-hidden="true">Initech</span><span class="marquee__item" aria-hidden="true">Umbrella</span><span class="marquee__item" aria-hidden="true">Hooli</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="cc-defect-slide-section">
+      <h2>Overlap inside one slide</h2>
+      <div class="swiper swiper-initialized swiper-horizontal">
+        <div class="swiper-wrapper" style="transition-duration: 0ms; transform: translate3d(0px, 0px, 0px);">
+          <div class="swiper-slide" style="width: 300px; margin-right: 10px;">
+            <button id="cc-defect-button" type="button" style="display: block; width: 200px; height: 40px;">Add to bag</button>
+            <p id="cc-defect-caption" style="margin: -24px 0 0 40px;">Caption pulled over the button</p>
+          </div>
+          <div class="swiper-slide" style="width: 300px; margin-right: 10px;"><p>Second slide</p></div>
+          <div class="swiper-slide" style="width: 300px; margin-right: 10px;"><p>Third slide</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="cc-defect-row-section">
+      <h2>Cards spilling from an unclipped wrapper</h2>
+      <div class="cc-row" id="cc-defect-row">
+        <div class="cc-card"><p>Card one</p></div>
+        <div class="cc-card"><p>Card two</p></div>
+        <div class="cc-card"><p>Card three</p></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
