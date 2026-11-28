@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type {
   BehaviourFinding,
+  CaptureNetworkSummary,
   DetectedIssue,
   PageMetrics,
 } from "@vqa/contract";
@@ -195,6 +196,7 @@ export async function capturePageBehaviour(page: Page, context: BrowserContext):
       limits: typeof BEHAVIOUR_LIMITS;
       omitted: CaptureOmissions;
     };
+    network: CaptureNetworkSummary;
   }>;
 }> {
   const omitted: CaptureOmissions = { consoleMessages: 0, failedRequests: 0, storageChanges: 0 };
@@ -206,6 +208,26 @@ export async function capturePageBehaviour(page: Page, context: BrowserContext):
   const storageRecords = storageCapture.records;
   const pendingResponses = new Set<Promise<void>>();
   const bindingName = `__vqaRecordStorage_${randomBytes(8).toString("hex")}`;
+  // Counts only, keyed by origin: enough to tell a rate-limited or challenged
+  // capture from the site's normal page without retaining any URL.
+  const originCounts = new Map<string, { requests: number; rateLimited: number; forbidden: number }>();
+  let documentStatus: number | undefined;
+  // A response whose body then fails fires both "response" and
+  // "requestfailed"; it is one request and is counted once.
+  const respondedRequests = new WeakSet<Request>();
+  const countRequest = (url: string, status?: number): void => {
+    let origin: string;
+    try {
+      origin = new URL(url).origin;
+    } catch {
+      return;
+    }
+    const counts = originCounts.get(origin) ?? { requests: 0, rateLimited: 0, forbidden: 0 };
+    counts.requests += 1;
+    if (status === 429) counts.rateLimited += 1;
+    if (status === 403) counts.forbidden += 1;
+    originCounts.set(origin, counts);
+  };
 
   await page.exposeBinding(bindingName, (_source, value: unknown) => {
     if (!isStorageFinding(value)) return;
@@ -370,6 +392,11 @@ export async function capturePageBehaviour(page: Page, context: BrowserContext):
   });
   page.on("response", (response: Response) => {
     const request = response.request();
+    respondedRequests.add(request);
+    countRequest(response.url(), response.status());
+    if (request.isNavigationRequest() && response.frame() === page.mainFrame()) {
+      documentStatus = response.status();
+    }
     if (response.status() >= 400) {
       const record = {
         method: boundedField(request.method()),
@@ -392,6 +419,7 @@ export async function capturePageBehaviour(page: Page, context: BrowserContext):
     // scan's own policy block) says nothing about the page.
     const errorText = request.failure()?.errorText ?? "";
     if (/^net::ERR_(?:ABORTED|BLOCKED_BY_CLIENT)/u.test(errorText)) return;
+    if (!respondedRequests.has(request)) countRequest(request.url());
     const record = {
       method: boundedField(request.method()),
       url: boundedField(request.url()),
@@ -453,8 +481,23 @@ export async function capturePageBehaviour(page: Page, context: BrowserContext):
           .sort((left, right) => storageIdentity(left).localeCompare(storageIdentity(right)))
           .map((finding) => storageIssue(finding, metrics)),
       ];
+      let pageOrigin: string | undefined;
+      try {
+        pageOrigin = new URL(pageUrl).origin;
+      } catch {
+        pageOrigin = undefined;
+      }
+      const sameOrigin = pageOrigin === undefined || pageOrigin === "null"
+        ? undefined
+        : originCounts.get(pageOrigin);
       return {
         issues,
+        network: {
+          sameOriginRequests: sameOrigin?.requests ?? 0,
+          rateLimited: sameOrigin?.rateLimited ?? 0,
+          forbidden: sameOrigin?.forbidden ?? 0,
+          ...(documentStatus === undefined ? {} : { documentStatus }),
+        },
         summary: {
           truncated: Object.values(omitted).some((count) => count > 0),
           limits: BEHAVIOUR_LIMITS,

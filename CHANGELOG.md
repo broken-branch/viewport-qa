@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A scan the site rate-limited or challenged is flagged up front: when most same-origin requests got 429 (or 403 on a page that collapsed to about one viewport), or the page is a short 403/429 or "Press & Hold"-style challenge page, the scan summary, `vqa summarize`, the review header, the contact sheet, and handoffs lead with "This capture is not representative: the site rate-limited or challenged the scan." and the evidence (such as "43 of 51 same-origin requests got 429"; at most 5 lines, then "and N more"). Findings are still listed. Reports add optional `captureWarning` and per-capture `network`/`captureWarning`; the manifest and AI handoff add `capture_warning`, and the audit verdict becomes `INCOMPLETE` (`CAPTURE_NOT_REPRESENTATIVE`) (#8).
+
 ## 0.5.0 — 2026-09-20
 
 First public release, published to npm as `viewport-qa`.

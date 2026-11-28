@@ -107,6 +107,7 @@ export async function buildReviewManifest(
 
   const familyByKey = new Map<string, ReviewManifestIssue>();
   const captureByPageViewport = new Map<string, ReviewManifestCapture>();
+  const unrepresentativeCaptures = new Set<string>();
   const severityRank = { high: 2, medium: 1, low: 0 } as const;
   const confidenceRank: Record<IssueConfidence, number> = {
     high: 2,
@@ -177,6 +178,7 @@ export async function buildReviewManifest(
         reason_codes: ["NO_HIGH_CONFIDENCE_CONCERNS"],
       };
       captures.push(capture);
+      if (viewport.captureWarning) unrepresentativeCaptures.add(coordinateId);
       captureByPageViewport.set(
         `${page.url}\u0000${page.scenarioLabel ?? ""}\u0000${viewport.viewport.label}`,
         capture,
@@ -341,19 +343,31 @@ export async function buildReviewManifest(
       : capture.issue_ids.length > 0
         ? ["MACHINE_SUGGESTIONS_REQUIRE_CONFIRMATION"]
         : ["NO_DETECTED_ISSUES"];
+    if (unrepresentativeCaptures.has(capture.coordinate_id)) {
+      // The site rate-limited or challenged this capture: its findings may
+      // describe the block page, so it can neither pass nor fail the page.
+      capture.expected_verdict = "INCOMPLETE";
+      capture.reason_codes = ["CAPTURE_NOT_REPRESENTATIVE", ...capture.reason_codes];
+    }
   }
 
   const runId = stableId("run", [report.url, report.createdAt]);
   const failedPages = report.pages?.filter((page) => page.status === "failed").length ?? 0;
   const highConfidenceIssues = issues.filter((issue) => issue.confidence === "high");
-  const verdict: AuditVerdictValue = failedPages > 0 ? "INCOMPLETE" : highConfidenceIssues.length > 0 ? "FAIL" : "PASS";
-  const reasonCodes = failedPages > 0
+  const notRepresentative = report.captureWarning !== undefined;
+  const verdict: AuditVerdictValue = failedPages > 0 || notRepresentative
+    ? "INCOMPLETE"
+    : highConfidenceIssues.length > 0 ? "FAIL" : "PASS";
+  const baseReasonCodes = failedPages > 0
     ? ["PAGE_SCAN_INCOMPLETE"]
     : highConfidenceIssues.length > 0
       ? ["HIGH_CONFIDENCE_CONCERNS_PRESENT"]
       : issues.length > 0
         ? ["MACHINE_SUGGESTIONS_REQUIRE_CONFIRMATION"]
         : ["NO_DETECTED_ISSUES"];
+  const reasonCodes = notRepresentative
+    ? ["CAPTURE_NOT_REPRESENTATIVE", ...baseReasonCodes]
+    : baseReasonCodes;
   const configuredSourceSha = process.env.VQA_SOURCE_SHA?.trim();
   const sourceSha = configuredSourceSha && /^[0-9a-f]{40,64}$/iu.test(configuredSourceSha)
     ? configuredSourceSha.toLowerCase()
@@ -377,6 +391,7 @@ export async function buildReviewManifest(
     issues,
     captures,
     audit_verdict: { value: verdict, policy_id: "vq-high-confidence-issues-v2", reason_codes: reasonCodes },
+    ...(report.captureWarning ? { capture_warning: report.captureWarning } : {}),
   };
   return {
     ...manifestCore,

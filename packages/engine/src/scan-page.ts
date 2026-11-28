@@ -36,6 +36,7 @@ import {
 } from "./scenarios.js";
 import type { ScenarioStepFailure } from "./scenarios.js";
 import { capturePageBehaviour } from "./behaviour.js";
+import { assessCapture, CAPTURE_QUALITY_THRESHOLDS, matchChallengeText } from "./capture-quality.js";
 
 const CROP_PADDING = 12;
 const MAX_CROP_DIM = 1600;
@@ -262,6 +263,19 @@ async function scanViewport(
         )
       : [];
     if (options.claimFinalUrl) finalUrl = options.claimFinalUrl(page.url());
+    // A short page is the only kind a challenge interstitial can be; read a
+    // bounded slice of its text to look for one.
+    const challengePhrase = snapshot.page.scrollHeight <= snapshot.page.viewportHeight * CAPTURE_QUALITY_THRESHOLDS.shortPageViewports
+      ? matchChallengeText(await page.evaluate(() => (document.body?.innerText ?? "").slice(0, 4_000)))
+      : undefined;
+    const captureWarning = assessCapture({
+      network: behaviourResult.network,
+      page: snapshot.page,
+      ...(challengePhrase === undefined ? {} : { challengePhrase }),
+    });
+    if (captureWarning) {
+      log(`[vqa] ${viewport.label}: capture not representative: ${captureWarning.evidence}`);
+    }
     const decorated = runDetectors(snapshot).map((issue) => decorateDetectedIssue(snapshot, issue));
     decorated.push(...behaviourFindings);
     if (options.scenario && scenarioFailure) {
@@ -365,6 +379,8 @@ async function scanViewport(
         issueCount: issues.length,
         rawIssueCount: rawCount,
         behaviourCapture: behaviourResult.summary,
+        network: behaviourResult.network,
+        ...(captureWarning ? { captureWarning } : {}),
       },
       issues,
       hrefs,

@@ -1,4 +1,5 @@
-import type { Report, ReviewManifest } from "@vqa/contract";
+import type { CaptureWarning, Report, ReviewManifest } from "@vqa/contract";
+import { leadEvidenceLines } from "./capture-quality.js";
 import { REVIEW_JS } from "./review-report-script.js";
 import { REVIEW_CSS } from "./review-report-style.js";
 
@@ -8,6 +9,18 @@ function escapeHtml(value: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+/**
+ * The not-representative warning, rendered before any finding so a reviewer
+ * reads the findings as possibly describing a block page, not the site.
+ */
+function captureWarningHtml(warning: CaptureWarning | undefined): string {
+  if (!warning) return "";
+  const scope = warning.affectedCaptures === warning.totalCaptures
+    ? `all ${warning.totalCaptures} capture${warning.totalCaptures === 1 ? "" : "s"}`
+    : `${warning.affectedCaptures} of ${warning.totalCaptures} captures`;
+  return `<section class="capture-warning" id="captureWarning" role="note" aria-labelledby="captureWarningTitle"><h2 id="captureWarningTitle">${escapeHtml(warning.message)}</h2><p>The findings below may describe the block page rather than the site (${escapeHtml(scope)} affected). Re-scan later, or from a network the site does not throttle, before acting on them.</p><ul>${leadEvidenceLines(warning).map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul></section>`;
 }
 
 /** JSON embedded in a <script> must not be able to close the tag. */
@@ -39,6 +52,10 @@ body { margin: 0; font: 14px/1.5 system-ui, sans-serif; background: var(--bg); c
 header { padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); background: var(--panel); }
 header h1 { margin: 0 0 0.25rem; font-size: 1.2rem; }
 header .meta { color: var(--muted); font-size: 0.85rem; }
+.capture-warning { margin: 0.75rem 1.5rem 0; padding: 0.75rem 1rem; border: 1px solid var(--high);
+  border-left-width: 5px; border-radius: 6px; background: var(--panel); }
+.capture-warning h2 { margin: 0 0 0.25rem; font-size: 1rem; color: var(--high); }
+.capture-warning p, .capture-warning ul { margin: 0.25rem 0; }
 .banner { margin: 0.75rem 1.5rem 0; padding: 0.5rem 0.75rem; border: 1px solid var(--border);
   border-radius: 6px; background: var(--panel); color: var(--muted); font-size: 0.85rem; }
 main { max-width: 70rem; margin: 0 auto; padding: 1rem 1.5rem 4rem; }
@@ -326,7 +343,7 @@ function renderReviewHtml(report: Report, manifest: ReviewManifest): string {
 <div class="layout"><aside class="filters" aria-label="Screenshot filters"><h2>Filter screenshots</h2><p class="muted" id="filterSummary"></p><div id="desktopFilters"></div><button class="clear" id="clearFilters">Show All Screenshots</button></aside>
 <main id="review" tabindex="-1"><div class="main-head"><div><h1>Review screenshots</h1><button class="mobile-filter" id="mobileFilterButton">Filter Screenshots</button></div>
 <div class="zoom" aria-label="Screenshot zoom"><button id="zoomOut" aria-label="Zoom out">&#8722;</button><span class="zoom-label" id="zoomLabel">100%</span><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomFit" aria-pressed="false">Fit to view</button><button id="zoomActual" aria-pressed="true">Actual size</button></div></div>
-<section class="storage-error" id="storageError" role="alert" hidden><p id="storageErrorText">Review storage unavailable. Feedback and exports cannot be saved.</p><button id="retryStorage">Retry Connection</button></section><p class="results-summary" id="resultsSummary" tabindex="-1"></p><div class="capture-list" id="captureList"></div></main></div>
+${captureWarningHtml(manifest.capture_warning ?? report.captureWarning)}<section class="storage-error" id="storageError" role="alert" hidden><p id="storageErrorText">Review storage unavailable. Feedback and exports cannot be saved.</p><button id="retryStorage">Retry Connection</button></section><p class="results-summary" id="resultsSummary" tabindex="-1"></p><div class="capture-list" id="captureList"></div></main></div>
 <dialog class="drawer-dialog" id="drawer" aria-labelledby="drawerTitle"><div class="drawer"><header class="drawer-head"><h2 id="drawerTitle" tabindex="-1">Details</h2><nav class="drawer-nav" aria-label="Review navigation"><button id="drawerHomeButton" aria-label="Return Home">Home</button><button id="drawerNewReviewButton" aria-label="Start New Review">New Review</button></nav><button class="icon-button" id="closeDrawer" aria-label="Close panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></header><div class="drawer-body" id="drawerBody"></div><footer class="drawer-actions" id="drawerActions"></footer></div></dialog>
 <dialog class="lightbox" id="lightbox" aria-labelledby="lightboxTitle"><div class="lightbox-shell"><header class="lightbox-head"><h2 id="lightboxTitle">Screenshot</h2><div class="lightbox-tools" aria-label="Image zoom"><button id="lightboxZoomOut" aria-label="Zoom image out">&#8722;</button><span class="zoom-label" id="lightboxZoomLabel">Actual size · 100%</span><button id="lightboxZoomIn" aria-label="Zoom image in">+</button><button id="lightboxFit" aria-pressed="false">Fit to view</button><button id="lightboxActual" aria-pressed="true">Actual size</button><a id="openOriginal" target="_blank" rel="noopener">Open Original</a></div><button class="icon-button" id="closeLightbox" aria-label="Close image"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></header><div class="lightbox-viewport" id="lightboxViewport" tabindex="0"><img id="lightboxImage" alt=""></div></div></dialog>
 <div class="live" id="liveRegion" aria-live="polite"></div>
@@ -352,7 +369,7 @@ export function renderReportHtml(report: Report, manifest?: ReviewManifest): str
   <h1>Viewport QA report</h1>
   <div class="meta">${escapeHtml(report.url)} - ${escapeHtml(report.createdAt)} - ${report.groups?.length ?? report.issues.length} issue group(s) (${report.issues.reduce((sum, issue) => sum + issue.instanceCount, 0)} raw hit(s)) across ${report.pages?.length ?? 1} page(s) and ${report.viewports.length} viewport capture(s) - ${adapterNote}</div>
 </header>
-<div class="banner" id="banner"></div>
+${captureWarningHtml(report.captureWarning)}<div class="banner" id="banner"></div>
 <main>
   <div id="comparison"></div>
   <div id="pages"></div>

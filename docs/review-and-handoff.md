@@ -2,6 +2,8 @@
 
 The unit of review is an issue: one concern, on one element, across every screen size it appears at. Sizes are named by device class and pixels, such as **Mobile 390×844** or **Desktop 1920×1080**. A screenshot card shows its issues as numbered highlights on the image and as a list underneath; the same number appears in both.
 
+When the site rate-limited or challenged the scan, the review opens with a red banner, "This capture is not representative: the site rate-limited or challenged the scan.", and the evidence for each affected size (for example "Mobile 390×844: 43 of 51 same-origin requests got 429"). The issues are still listed below it, but they may describe the block page rather than the site; rescan before acting on them. Human handoffs start with the same warning, and AI handoffs carry it as `capture_warning`.
+
 ## Deciding
 
 Open an issue from its number on the screenshot or its row in the list. The panel shows that issue and nothing else: a close-up, what was found (the detector's exact finding for this screenshot, with its measurements), which sizes it appears at, the suggested fix, and an optional note. From there, or straight from the row:

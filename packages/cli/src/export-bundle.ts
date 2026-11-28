@@ -11,7 +11,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve, sep } from "node:path";
-import { describeViewport, isLinkFreeExistingPath, renderHumanHandoffPdf } from "@vqa/engine";
+import { captureWarningLines, describeViewport, isLinkFreeExistingPath, renderHumanHandoffPdf } from "@vqa/engine";
 import type {
   ExportIdentity,
   IssueReview,
@@ -474,6 +474,8 @@ export function createHumanHandoffContent(options: HumanHandoffContentOptions): 
   validateReviewManifest(manifest);
   const selected = exportedIssues(manifest, reviewState);
   const lines = ["VIEWPORT QA HANDOFF", ""];
+  const warning = captureWarningLines(manifest.capture_warning);
+  if (warning.length > 0) lines.push(...warning, "");
   const pages = manifest.pages.slice().sort((left, right) => left.label.localeCompare(right.label) || left.url.localeCompare(right.url));
   lines.push(`${selected.length} issue${selected.length === 1 ? "" : "s"} selected by the reviewer.`, "");
   pages.forEach((page) => {
@@ -643,6 +645,7 @@ function preparePortableBundleContent(options: PortableBundleContentOptions): {
     review_state_sha256: digest,
     source_report: { ...manifest.source_report, manifest_sha256: manifestSha256, run_id: manifest.run_id },
     audit_verdict: manifest.audit_verdict,
+    ...(manifest.capture_warning ? { capture_warning: manifest.capture_warning } : {}),
     assets,
     items,
   };
