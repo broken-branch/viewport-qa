@@ -13,6 +13,7 @@ import {
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { PNG } from "pngjs";
 import { PROTOCOL_IDENTITY, REPORT_FORMAT_VERSION, REVIEW_STATE_SCHEMA_VERSION, type Report, type ReviewManifest, type ReviewState } from "@vqa/contract";
+import { reviewableIds } from "./behaviour-summary.js";
 import { acquireReportWriterLock } from "./report-lock.js";
 import { isLinkFreeExistingPath } from "./path-safety.js";
 
@@ -159,7 +160,7 @@ export async function validateCompletedReport(root: string): Promise<void> {
   if (state.artifact_type !== "vq-review-state" || state.schema_version !== REVIEW_STATE_SCHEMA_VERSION || state.manifest_id !== manifest.manifest_id || state.manifest_sha256 !== manifestDigest) {
     throw new Error("review state is not bound to the manifest");
   }
-  const knownIssues = new Set(manifest.issues.map((issue) => issue.id));
+  const knownIssues = reviewableIds(manifest);
   const knownCaptures = new Set(manifest.captures.map((capture) => capture.coordinate_id));
   if (
     !state.issues || typeof state.issues !== "object" || Object.keys(state.issues).some((id) => !knownIssues.has(id)) ||

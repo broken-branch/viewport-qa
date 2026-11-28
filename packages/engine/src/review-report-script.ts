@@ -12,6 +12,11 @@ const assetById = new Map(manifest.assets.map(function(item) { return [item.id, 
 const issueById = new Map(manifest.issues.map(function(item) { return [item.id, item]; }));
 const presentationGroupById = new Map((report.groups||[]).map(function(item) { return [item.id, item]; }));
 const behaviourTypes = new Set(["console-message","failed-request","storage-change"]);
+/* Low-signal behaviour (warnings, storage writes, third-party or network request failures) is reviewed as one summary per screenshot; the manifest names which issues it covers. */
+const summaryByCoordinate = new Map(manifest.captures.filter(function(capture){return capture.behaviour_summary;}).map(function(capture){return [capture.coordinate_id,capture.behaviour_summary];}));
+const summarisedIssueIds = new Set(Array.from(summaryByCoordinate.values()).flatMap(function(summary){return summary.issue_ids;}));
+const rowIssues = manifest.issues.filter(function(issue){return !summarisedIssueIds.has(issue.id);});
+const openSummaries = new Set();
 const reviewDraftKey = "vqa.review.drafts."+manifest.manifest_id;
 const genericScenarios = new Set(["default","alternate","baseline","issue scenario"]);
 const recipeScenarioEnabled = manifest.states.length>0 && manifest.states.every(function(item){return item.arrangement_provenance==="scenario-recipe"&&item.label.trim();});
@@ -67,9 +72,13 @@ function issueNote(id) { return review.issues[id] && review.issues[id].note ? re
 function statusLabel(value) { return value === "export" ? "In export" : value === "dismissed" ? "Dismissed" : "To review"; }
 function pageFor(capture) { return pageById.get(capture.page_id); }
 function stateFor(capture) { return stateById.get(capture.state_id); }
-function captureIssues(capture) { return capture.issue_ids.map(function(id){return issueById.get(id);}).filter(Boolean); }
+function captureIssues(capture) { return capture.issue_ids.filter(function(id){return !summarisedIssueIds.has(id);}).map(function(id){return issueById.get(id);}).filter(Boolean); }
+function captureSummary(capture) { return summaryByCoordinate.get(capture.coordinate_id); }
+/* What a reviewer decides about on one screenshot: each issue row, plus its behaviour summary. */
+function reviewIds(capture) { const summary=captureSummary(capture);return captureIssues(capture).map(function(issue){return issue.id;}).concat(summary?[summary.id]:[]); }
 function issuesShownOn(capture) { return captureIssues(capture).filter(function(issue){return selected.status.has(issueStatus(issue.id));}); }
-function statusMatches(capture) { return capture.issue_ids.length===0 ? selected.status.has("unreviewed") : issuesShownOn(capture).length>0; }
+function summaryShownOn(capture) { const summary=captureSummary(capture);return summary&&selected.status.has(issueStatus(summary.id))?summary:null; }
+function statusMatches(capture) { return reviewIds(capture).length===0 ? selected.status.has("unreviewed") : issuesShownOn(capture).length>0||Boolean(summaryShownOn(capture)); }
 function matches(capture) { return selected.page.has(capture.page_id) && (!scenarioEnabled || selected.scenario.has(capture.state_id)) && sizeMatches(capture) && statusMatches(capture); }
 function announce(text) { document.getElementById("liveRegion").textContent = text; }
 /* Human name for a capture size: device class plus pixels, matching describeViewport() in the engine. Manifests written before device classes carry no device, so the class is read from the width. */
@@ -92,6 +101,9 @@ function occurrenceOn(issue,capture){return issue.occurrences&&issue.occurrences
 function issueFinding(issue,capture){const occurrence=capture?occurrenceOn(issue,capture):null;if(occurrence&&occurrence.message)return occurrence.message;const title=issueTitle(issue),rawTitle=String(issue.title||"").trim(),candidates=[issue.observed_outcome,issue.description];for(const candidate of candidates){const text=String(candidate||"").trim();if(text&&text!==title&&text!==rawTitle)return boundedDisplay(text,400);}return "Machine evidence suggests "+(concernLabels[issue.type]||(isBehaviourIssue(issue)?"browser behaviour":"a visual concern"))+".";}
 function behaviourEvidence(item){if(item.kind==="console-message")return item.level+" at "+item.sourceUrl+":"+item.line+": "+item.text;if(item.kind==="failed-request")return item.method+" "+item.url+" "+(item.status===undefined?"failed: "+item.failureReason:"answered "+item.status);if(item.storage==="cookie")return "cookie "+item.name+" for "+item.attributes.domain+item.attributes.path+" (SameSite="+item.attributes.sameSite+", Secure="+item.attributes.secure+", HttpOnly="+item.attributes.httpOnly+", Expires="+item.attributes.expires+")";return item.storage+" key "+item.key;}
 function occurrenceLabel(occurrence,issue){const capture=manifest.captures.find(function(item){return item.coordinate_id===occurrence.capture_coordinate_id;}),size=capture?sizeName(capture.resolution):"affected size";if(occurrence.behaviour)return size+": "+boundedDisplay(behaviourEvidence(occurrence.behaviour),240);const primary=isBehaviourIssue(issue)?boundedDisplay(occurrence.semantic_name,72):containsTechnicalLocator(occurrence.semantic_name,issue)?"page content":boundedDisplay(occurrence.semantic_name,72),secondary=occurrence.other_semantic_name&&!containsTechnicalLocator(occurrence.other_semantic_name,issue)?" and "+boundedDisplay(occurrence.other_semantic_name,72):"";return size+": "+primary+secondary;}
+function plural(count,singular,pluralForm){return count+" "+(count===1?singular:pluralForm);}
+function behaviourSummaryText(summary){return [summary.console_messages?plural(summary.console_messages,"console message","console messages"):"",summary.failed_requests?plural(summary.failed_requests,"failed request","failed requests"):"",summary.storage_writes?plural(summary.storage_writes,"storage write","storage writes"):""].filter(Boolean).join(" \u00b7 ");}
+function summaryItem(capture){const summary=captureSummary(capture);return {id:summary.id,type:"behaviour-summary",finding_kind:"behaviour",title:"Browser behaviour list for "+captureName(capture)};}
 function typeLabel(issue) { return concernLabels[issue.type] || issue.type.replace(/-/g," "); }
 async function navigateToLauncher(destination) { if(noteDirty&&!confirm("Your unsaved note will be lost. Leave the review now?"))return;try{await postJson("/api/navigation/"+destination,{});location.reload();}catch(error){announce("Could not return to the launcher");} }
 
@@ -112,7 +124,7 @@ function facetMarkup(facet, label, options) {
     if (facet === "status") {
       // Issue counts cover every size the issue appears at, whichever size is on show.
       const seen = new Set();
-      manifest.captures.filter(function(capture){return otherFacetsMatch(facet, capture);}).forEach(function(capture){capture.issue_ids.forEach(function(id){if(issueStatus(id)===value)seen.add(id);});});
+      manifest.captures.filter(function(capture){return otherFacetsMatch(facet, capture);}).forEach(function(capture){reviewIds(capture).forEach(function(id){if(issueStatus(id)===value)seen.add(id);});});
       count = seen.size;
     } else {
       count = manifest.captures.filter(function(capture) {
@@ -146,7 +158,7 @@ function sizeMarkup(scope) {
     });
     const children = [input, node("span",{text:text})];
     // Each size is annotated with how many of the issues in view appear at it.
-    if (value !== null) { const seen = new Set(); manifest.captures.filter(function(capture){ return capture.resolution.label === value && otherFacetsMatch("", capture); }).forEach(function(capture){ issuesShownOn(capture).forEach(function(issue){ seen.add(issue.id); }); }); children.push(node("span",{class:"count","aria-hidden":"true",text:String(seen.size)})); }
+    if (value !== null) { const seen = new Set(); manifest.captures.filter(function(capture){ return capture.resolution.label === value && otherFacetsMatch("", capture); }).forEach(function(capture){ issuesShownOn(capture).forEach(function(issue){ seen.add(issue.id); }); const summary=summaryShownOn(capture); if(summary) seen.add(summary.id); }); children.push(node("span",{class:"count","aria-hidden":"true",text:String(seen.size)})); }
     fieldset.appendChild(node("label", {class:"check"}, children));
   });
   return fieldset;
@@ -221,6 +233,20 @@ function issueRow(issue,capture,number) {
   row.addEventListener("mouseenter",function(){raise(true);});row.addEventListener("mouseleave",function(){raise(false);});row.addEventListener("focusin",function(){raise(true);});row.addEventListener("focusout",function(){raise(false);});
   return row;
 }
+function behaviourSummaryBlock(capture) {
+  const summary=summaryShownOn(capture);if(!summary)return null;
+  const item=summaryItem(capture),status=issueStatus(summary.id);
+  const list=node("ul",{class:"behaviour-summary-list","aria-label":"Browser behaviour on "+captureName(capture)});
+  summary.issue_ids.forEach(function(id){const issue=issueById.get(id);if(!issue)return;const occurrences=(issue.occurrences||[]).filter(function(occurrence){return occurrence.capture_coordinate_id===capture.coordinate_id;});(occurrences.length?occurrences:[null]).forEach(function(occurrence){const text=occurrence&&occurrence.behaviour?boundedDisplay(behaviourEvidence(occurrence.behaviour),240):issueTitle(issue);list.appendChild(node("li",{"data-behaviour-entry":issue.id},[node("button",{type:"button",text:text,"aria-label":"Open "+typeLabel(issue)+": "+text,onclick:function(event){openIssue(issue.id,capture.coordinate_id,event.currentTarget);}})]));});});
+  const details=node("details",{},[
+    node("summary",{class:"issue-open"},[node("span",{class:"behaviour-summary-text",text:behaviourSummaryText(summary)}),node("span",{class:"behaviour-summary-label",text:"browser behaviour, low confidence"}),statusPill(item)]),
+    list
+  ]);
+  if(openSummaries.has(summary.id))details.open=true;
+  details.addEventListener("toggle",function(){if(details.open)openSummaries.add(summary.id);else openSummaries.delete(summary.id);});
+  /* Adding the summary to the export carries its full list into the handoff. */
+  return node("section",{class:"behaviour-summary "+status,"data-behaviour-summary":summary.id,"data-issue-row":summary.id,"aria-label":"Browser behaviour summary"},[details,node("div",{class:"behaviour-summary-actions"},quickActions(item,capture))]);
+}
 function captureCard(capture, grouped) {
   const page = pageFor(capture), state = stateFor(capture), asset = assetById.get(capture.full_asset_id);
   const shown=issuesShownOn(capture);
@@ -229,8 +255,8 @@ function captureCard(capture, grouped) {
   const imageControl=imageButton(asset,alt,"Open "+captureName(capture)+" screenshot",capture.resolution.width,capture.resolution.height);
   const stage = node("div", {class:"image-stage","data-width":String(capture.resolution.width),"data-height":String(capture.resolution.height)}, [imageControl]);
   shown.forEach(function(issue,index){const marker=markerFor(capture,issue,index+1);if(marker)stage.appendChild(marker);});
-  const counts=STATUSES.map(function(status){const n=captureIssues(capture).filter(function(issue){return issueStatus(issue.id)===status;}).length;return n?n+" "+statusLabel(status).toLowerCase():null;}).filter(Boolean);
-  const summary=capture.issue_ids.length?counts.join(" · "):"No issues found";
+  const counts=STATUSES.map(function(status){const n=reviewIds(capture).filter(function(id){return issueStatus(id)===status;}).length;return n?n+" "+statusLabel(status).toLowerCase():null;}).filter(Boolean);
+  const summary=reviewIds(capture).length?counts.join(" · "):"No issues found";
   const openImage=node("button",{class:"details-button",text:"Open Image",onclick:function(){openLightbox(asset,alt,"Open "+captureName(capture)+" screenshot",imageControl,capture.resolution.width,capture.resolution.height);}});
   const list=node("ol",{class:"issue-list","aria-label":"Issues on "+captureName(capture)});
   shown.forEach(function(issue,index){list.appendChild(issueRow(issue,capture,index+1));});
@@ -238,8 +264,10 @@ function captureCard(capture, grouped) {
     node("header",{class:"capture-head"},[node("div",{},[node(grouped?"h3":"h2",{class:"capture-title",text:page.label+(scenarioEnabled?" / "+state.label:"")}),node("div",{class:"capture-path",text:sizeName(capture.resolution)})]),node("span",{class:"capture-summary",text:summary})]),
     node("div",{class:"canvas",tabindex:"0","data-label":captureName(capture)+" screenshot canvas","aria-label":captureName(capture)+" screenshot canvas — Actual size at 100%"},[stage])
   ];
+  const behaviourBlock=behaviourSummaryBlock(capture);
   if(shown.length)children.push(list);
-  else if(capture.issue_ids.length)children.push(node("p",{class:"help issue-list-empty",text:"Issues on this screenshot are hidden by the current filters."}));
+  if(behaviourBlock)children.push(behaviourBlock);
+  if(!shown.length&&!behaviourBlock&&reviewIds(capture).length)children.push(node("p",{class:"help issue-list-empty",text:"Issues on this screenshot are hidden by the current filters."}));
   children.push(node("footer",{class:"capture-actions"},[openImage]));
   return node("article", {class:"capture","data-capture":capture.coordinate_id}, children);
 }
@@ -297,14 +325,16 @@ function trapLightboxFocus(event) {
   if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
   else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
 }
-function statusCounts() { const counts={unreviewed:0,export:0,dismissed:0};manifest.issues.forEach(function(issue){counts[issueStatus(issue.id)]++;});return counts; }
+/* One counting rule: the progress line, facets and Settings count review rows plus one item per behaviour summary. An entry exported from inside a summary shows only in the export drawer (exportedEntries). */
+function statusCounts() { const counts={unreviewed:0,export:0,dismissed:0};rowIssues.forEach(function(issue){counts[issueStatus(issue.id)]++;});summaryByCoordinate.forEach(function(summary){counts[issueStatus(summary.id)]++;});return counts; }
+function exportedEntries() { return manifest.issues.filter(function(issue){return issueStatus(issue.id)==="export";}).concat(manifest.captures.filter(function(capture){return capture.behaviour_summary&&issueStatus(capture.behaviour_summary.id)==="export";}).map(function(capture){return Object.assign(summaryItem(capture),{capture_coordinate_ids:[capture.coordinate_id]});})); }
 function updateProgress() {
-  const counts=statusCounts();
+  const counts=statusCounts(),inDrawer=exportedEntries().length;
   document.getElementById("progress").textContent = counts.unreviewed+" to review · "+counts.export+" in export · "+counts.dismissed+" dismissed";
-  document.getElementById("exportCount").textContent = "("+counts.export+")";
+  document.getElementById("exportCount").textContent = "("+inDrawer+")";
   const button=document.getElementById("exportButton");
-  button.setAttribute("aria-label","Export, "+counts.export+" "+(counts.export===1?"issue":"issues"));
-  button.disabled=!storageAvailable||counts.export===0;
+  button.setAttribute("aria-label","Export, "+inDrawer+" "+(inDrawer===1?"issue":"issues"));
+  button.disabled=!storageAvailable||inDrawer===0;
 }
 function updateStorageControls() { document.querySelectorAll("[data-storage-action]").forEach(function(control){control.disabled=!storageAvailable;}); }
 function showStorageError(message) { storageAvailable=false;const error=document.getElementById("storageError");document.getElementById("storageErrorText").textContent=message;error.hidden=false;updateStorageControls();announce(message); }
@@ -316,8 +346,8 @@ function render() {
   // The summary counts pages (and scenario states), never the size variants of one page.
   const shownScreens = screenCount(visible), totalScreens = screenCount(manifest.captures);
   document.getElementById("filterSummary").textContent = shownScreens===totalScreens ? "Showing all "+totalScreens+" "+screenUnit(totalScreens) : "Showing "+shownScreens+" of "+totalScreens+" "+screenUnit(totalScreens);
-  const high=manifest.issues.filter(function(issue){return confidenceFor(issue)==="high";}).length,confirmation=manifest.issues.filter(function(issue){return confidenceFor(issue)==="needs-confirmation";}).length,noise=manifest.issues.filter(function(issue){return confidenceFor(issue)==="likely-noise";}).length;
-  document.getElementById("resultsSummary").textContent = manifest.issues.length+" "+(manifest.issues.length===1?"issue":"issues")+": "+high+" likely "+(high===1?"defect":"defects")+", "+confirmation+" to confirm, "+noise+" likely noise. "+shownScreens+" "+screenUnit(shownScreens)+(shownScreens===1?" matches":" match")+" your filters.";
+  const high=rowIssues.filter(function(issue){return confidenceFor(issue)==="high";}).length,confirmation=rowIssues.filter(function(issue){return confidenceFor(issue)==="needs-confirmation";}).length,noise=rowIssues.filter(function(issue){return confidenceFor(issue)==="likely-noise";}).length,summaries=summaryByCoordinate.size;
+  document.getElementById("resultsSummary").textContent = rowIssues.length+" "+(rowIssues.length===1?"issue":"issues")+": "+high+" likely "+(high===1?"defect":"defects")+", "+confirmation+" to confirm, "+noise+" likely noise"+(summaries?"; "+summaries+" browser behaviour "+(summaries===1?"summary":"summaries"):"")+". "+shownScreens+" "+screenUnit(shownScreens)+(shownScreens===1?" matches":" match")+" your filters.";
   if (visible.length && scenarioEnabled) manifest.states.forEach(function(state,index){const captures=visible.filter(function(capture){return capture.state_id===state.id;});if(!captures.length)return;const headingId="scenario-group-"+index,section=node("section",{class:"scenario-group","aria-labelledby":headingId},[node("h2",{class:"scenario-group-title",id:headingId,text:state.label})]);captures.forEach(function(capture){section.appendChild(captureCard(capture,true));});list.appendChild(section);});
   else if (visible.length) visible.forEach(function(capture){list.appendChild(captureCard(capture,false));});
   else list.appendChild(node("section",{class:"empty"},[node("h2",{text:"No screenshots match these filters"}),node("p",{text:"Change a filter or show all screenshots."}),node("button",{text:"Show All Screenshots",onclick:clearFilters})]));
@@ -433,7 +463,7 @@ function renderIssueDrawer() {
 }
 function openExport(trigger) {
   openDrawer("Export","export",trigger);const body=document.getElementById("drawerBody");
-  const exported=manifest.issues.filter(function(issue){return issueStatus(issue.id)==="export";});const valid=exported.length>0;
+  const exported=exportedEntries();const valid=exported.length>0;
   body.appendChild(node("p",{text:exported.length+" "+(exported.length===1?"issue":"issues")+" in the export."}));
   if(!valid)body.appendChild(node("p",{class:"help",text:"Nothing is in the export yet. Open an issue and choose Add to export."}));
   const list=node("ul",{class:"export-list"});
@@ -471,7 +501,7 @@ function openSettings(trigger) {
   const counts=statusCounts();
   const captured=new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short"}).format(new Date(report.createdAt));
   body.appendChild(infoSection("Review run",[
-    copyInfoRow("Source",report.url,"source URL"),infoRow("Captured",captured),infoRow("Pages",String(manifest.pages.length)),infoRow("Screenshots",String(manifest.captures.length)),infoRow("Issues",manifest.issues.length+" found: "+counts.export+" in export, "+counts.dismissed+" dismissed, "+counts.unreviewed+" to review")
+    copyInfoRow("Source",report.url,"source URL"),infoRow("Captured",captured),infoRow("Pages",String(manifest.pages.length)),infoRow("Screenshots",String(manifest.captures.length)),infoRow("Issues",rowIssues.length+" found"+(summaryByCoordinate.size?" plus "+summaryByCoordinate.size+" browser behaviour "+(summaryByCoordinate.size===1?"summary":"summaries"):"")+": "+counts.export+" in export, "+counts.dismissed+" dismissed, "+counts.unreviewed+" to review")
   ]));
   const input=node("input",{class:"path-input",id:"defaultHandoffPath",type:"text",value:settings.default_handoff_path});
   const files=infoSection("Files and storage",[

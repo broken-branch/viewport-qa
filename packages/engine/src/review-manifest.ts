@@ -28,6 +28,7 @@ import {
   semanticTitle,
 } from "./issue-semantics.js";
 import { deviceClassForWidth } from "./viewports.js";
+import { behaviourIssueRollsUp } from "./behaviour-summary.js";
 import {
   semanticFingerprintBase,
   semanticFingerprintIsAmbiguous,
@@ -106,6 +107,9 @@ export async function buildReviewManifest(
   );
 
   const familyByKey = new Map<string, ReviewManifestIssue>();
+  // A concern is summarised only when every raw issue in it is low-signal behaviour.
+  const rolledUpFamilyIds = new Set<string>();
+  const rowFamilyIds = new Set<string>();
   const captureByPageViewport = new Map<string, ReviewManifestCapture>();
   const unrepresentativeCaptures = new Set<string>();
   const severityRank = { high: 2, medium: 1, low: 0 } as const;
@@ -313,6 +317,8 @@ export async function buildReviewManifest(
         });
       });
       family.occurrence_count = family.occurrences!.length;
+      if (behaviourIssueRollsUp(issue, page.url)) rolledUpFamilyIds.add(family.id);
+      else rowFamilyIds.add(family.id);
       if (!capture.issue_ids.includes(family.id)) capture.issue_ids.push(family.id);
     }
   }
@@ -334,6 +340,24 @@ export async function buildReviewManifest(
       return confidenceSort[a.confidence ?? "needs-confirmation"] - confidenceSort[b.confidence ?? "needs-confirmation"] ||
         a.title.localeCompare(b.title);
     });
+    const summarised = capture.issue_ids.filter((id) => rolledUpFamilyIds.has(id) && !rowFamilyIds.has(id));
+    if (summarised.length > 0) {
+      const counts = { console_messages: 0, failed_requests: 0, storage_writes: 0 };
+      for (const id of summarised) {
+        const issue = issues.find((candidate) => candidate.id === id)!;
+        const entries = issue.occurrences!.filter(
+          (occurrence) => occurrence.capture_coordinate_id === capture.coordinate_id,
+        ).length;
+        if (issue.type === "console-message") counts.console_messages += entries;
+        else if (issue.type === "failed-request") counts.failed_requests += entries;
+        else counts.storage_writes += entries;
+      }
+      capture.behaviour_summary = {
+        id: stableId("behaviours", [capture.coordinate_id]),
+        issue_ids: summarised,
+        ...counts,
+      };
+    }
     const highConfidence = capture.issue_ids.some(
       (id) => issues.find((issue) => issue.id === id)?.confidence === "high",
     );

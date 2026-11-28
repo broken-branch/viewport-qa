@@ -11,10 +11,18 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve, sep } from "node:path";
-import { captureWarningLines, describeViewport, isLinkFreeExistingPath, renderHumanHandoffPdf } from "@vqa/engine";
+import {
+  behaviourSummaryText,
+  captureWarningLines,
+  describeViewport,
+  isLinkFreeExistingPath,
+  renderHumanHandoffPdf,
+} from "@vqa/engine";
 import type {
   ExportIdentity,
   IssueReview,
+  PortableBehaviourSummary,
+  PortableBehaviourSummaryEntry,
   PortableBundleAsset,
   PortableBundleItem,
   PortableBundleOccurrence,
@@ -68,6 +76,8 @@ function reviewProjection(
   const referenced = new Set<string>();
   for (const { issue_id: issueId, status } of issues) {
     if (status !== "export") continue;
+    const summarised = manifest.captures.find((capture) => capture.behaviour_summary?.id === issueId);
+    if (summarised) referenced.add(summarised.full_asset_id);
     const issue = manifest.issues.find((candidate) => candidate.id === issueId);
     if (!issue) continue;
     for (const coordinateId of issue.capture_coordinate_ids) {
@@ -143,6 +153,7 @@ export function validateReviewManifest(manifest: ReviewManifest): void {
   const assets = uniqueIds("asset", manifest.assets);
   const issues = uniqueIds("issue", manifest.issues);
   const coordinates = new Map(manifest.captures.map((capture) => [capture.coordinate_id, capture]));
+  const summaryIds = new Set<string>();
   if (coordinates.size !== manifest.captures.length || manifest.captures.some((capture) => !capture.coordinate_id)) {
     throw new Error("duplicate or empty review coordinate");
   }
@@ -178,6 +189,22 @@ export function validateReviewManifest(manifest: ReviewManifest): void {
       const issue = issues.get(issueId);
       if (!issue || !issue.capture_coordinate_ids.includes(capture.coordinate_id)) {
         throw new Error(`capture has misbound issue: ${capture.coordinate_id}/${issueId}`);
+      }
+    }
+    const summary = capture.behaviour_summary;
+    if (summary) {
+      if (!summary.id || issues.has(summary.id) || summaryIds.has(summary.id)) {
+        throw new Error(`duplicate or empty behaviour summary id: ${capture.coordinate_id}`);
+      }
+      summaryIds.add(summary.id);
+      if (
+        summary.issue_ids.length === 0 ||
+        new Set(summary.issue_ids).size !== summary.issue_ids.length ||
+        summary.issue_ids.some((issueId) => !capture.issue_ids.includes(issueId)) ||
+        [summary.console_messages, summary.failed_requests, summary.storage_writes]
+          .some((count) => !Number.isSafeInteger(count) || count < 0)
+      ) {
+        throw new Error(`capture has misbound behaviour summary: ${capture.coordinate_id}`);
       }
     }
   }
@@ -379,20 +406,86 @@ function occurrencesFor(
   });
 }
 
+function summaryCaptures(manifest: ReviewManifest): Map<string, ReviewManifest["captures"][number]> {
+  return new Map(manifest.captures.flatMap((capture) =>
+    capture.behaviour_summary ? [[capture.behaviour_summary.id, capture] as const] : []));
+}
+
+/**
+ * Every behaviour summary the reviewer did not dismiss, narrowest capture
+ * first; the full list rides along only on summaries put in the export.
+ */
+function behaviourSummaries(manifest: ReviewManifest, state: ReviewState): PortableBehaviourSummary[] {
+  const pageFor = (capture: ReviewManifest["captures"][number]) =>
+    manifest.pages.find((candidate) => candidate.id === capture.page_id);
+  const stateFor = (capture: ReviewManifest["captures"][number]) =>
+    manifest.states.find((candidate) => candidate.id === capture.state_id);
+  return manifest.captures
+    .filter((capture) => capture.behaviour_summary && state.issues[capture.behaviour_summary.id]?.status !== "dismissed")
+    .sort((left, right) =>
+      (pageFor(left)?.label ?? "").localeCompare(pageFor(right)?.label ?? "") ||
+      (pageFor(left)?.url ?? "").localeCompare(pageFor(right)?.url ?? "") ||
+      (stateFor(left)?.label ?? "").localeCompare(stateFor(right)?.label ?? "") ||
+      left.resolution.width - right.resolution.width ||
+      left.coordinate_id.localeCompare(right.coordinate_id))
+    .map((capture): PortableBehaviourSummary => {
+      const summary = capture.behaviour_summary!;
+      const page = pageFor(capture);
+      const pageState = stateFor(capture);
+      const screenshot = manifest.assets.find((candidate) => candidate.id === capture.full_asset_id);
+      if (!page || !pageState || !screenshot) throw new Error(`incomplete coordinate context: ${capture.coordinate_id}`);
+      const decision = state.issues[summary.id];
+      const included = decision?.status === "export";
+      const entries: PortableBehaviourSummaryEntry[] = included
+        ? summary.issue_ids.flatMap((issueId) => {
+            const issue = manifest.issues.find((candidate) => candidate.id === issueId);
+            if (!issue) throw new Error(`unknown issue in behaviour summary: ${issueId}`);
+            const occurrences = (issue.occurrences ?? []).filter(
+              (occurrence) => occurrence.capture_coordinate_id === capture.coordinate_id,
+            );
+            return (occurrences.length ? occurrences : [undefined]).map((occurrence) => ({
+              issue_id: issue.id,
+              type: issue.type,
+              severity: issue.severity,
+              title: issue.title,
+              ...(occurrence?.message ? { message: occurrence.message } : {}),
+              ...(occurrence?.behaviour ? { behaviour: occurrence.behaviour } : {}),
+            }));
+          })
+        : [];
+      return {
+        summary_id: summary.id,
+        coordinate_id: capture.coordinate_id,
+        page,
+        state: pageState,
+        resolution: capture.resolution,
+        console_messages: summary.console_messages,
+        failed_requests: summary.failed_requests,
+        storage_writes: summary.storage_writes,
+        text: behaviourSummaryText(summary),
+        list_included: included,
+        ...(included && decision.note ? { reviewer_note: decision.note } : {}),
+        ...(included ? { selected_at: decision.updated_at, full_screenshot_asset_sha256: screenshot.sha256, entries } : {}),
+      };
+    });
+}
+
 /** The issues the reviewer put in the export, in a stable order, with their decisions. */
 function exportedIssues(
   manifest: ReviewManifest,
   state: ReviewState,
 ): { issue: ReviewManifestIssue; decision: IssueReview }[] {
-  const selected = Object.entries(state.issues)
-    .filter(([, decision]) => decision.status === "export")
+  const summaries = summaryCaptures(manifest);
+  const decided = Object.entries(state.issues).filter(([, decision]) => decision.status === "export");
+  const selected = decided
+    .filter(([issueId]) => !summaries.has(issueId))
     .map(([issueId, decision]) => {
       const issue = manifest.issues.find((candidate) => candidate.id === issueId);
       if (!issue) throw new Error(`unknown issue in review state: ${issueId}`);
       return { issue, decision };
     })
     .sort((left, right) => severityRank(left.issue) - severityRank(right.issue) || left.issue.title.localeCompare(right.issue.title) || left.issue.id.localeCompare(right.issue.id));
-  if (selected.length === 0) throw new Error("nothing is in the export yet: open an issue and choose Add to export");
+  if (decided.length === 0) throw new Error("nothing is in the export yet: open an issue and choose Add to export");
   return selected;
 }
 
@@ -473,11 +566,13 @@ export function createHumanHandoffContent(options: HumanHandoffContentOptions): 
   const { manifest, reviewState } = options;
   validateReviewManifest(manifest);
   const selected = exportedIssues(manifest, reviewState);
+  const summaries = behaviourSummaries(manifest, reviewState);
+  const lists = summaries.filter((summary) => summary.list_included).length;
   const lines = ["VIEWPORT QA HANDOFF", ""];
   const warning = captureWarningLines(manifest.capture_warning);
   if (warning.length > 0) lines.push(...warning, "");
   const pages = manifest.pages.slice().sort((left, right) => left.label.localeCompare(right.label) || left.url.localeCompare(right.url));
-  lines.push(`${selected.length} issue${selected.length === 1 ? "" : "s"} selected by the reviewer.`, "");
+  lines.push(`${selected.length} issue${selected.length === 1 ? "" : "s"}${lists ? ` and ${lists} behaviour list${lists === 1 ? "" : "s"}` : ""} selected by the reviewer.`, "");
   pages.forEach((page) => {
     lines.push(`Page: ${page.label}`, `Source: ${page.url}`);
   });
@@ -516,6 +611,19 @@ export function createHumanHandoffContent(options: HumanHandoffContentOptions): 
     lines.push(`   Screenshots: ${evidence.join("; ")}`);
     lines.push("");
   });
+  if (summaries.length) {
+    lines.push("BROWSER BEHAVIOUR (one summary per screenshot)");
+    for (const summary of summaries) {
+      const scenario = summary.state.arrangement_provenance === "scenario-recipe" ? `, ${summary.state.label}` : "";
+      lines.push(`- ${summary.page.label}${scenario} at ${sizeName(summary.resolution)}: ${summary.text}`);
+      if (summary.reviewer_note) lines.push(`   Reviewer note: ${summary.reviewer_note}`);
+      for (const entry of summary.entries ?? []) {
+        lines.push(`   ${boundedHumanText(entry.message ?? entry.title, 400)}`);
+      }
+    }
+    lines.push("");
+    if (lists < summaries.length) lines.push("Behaviour lists the reviewer did not add are summarised by count only.");
+  }
   lines.push("Issues the reviewer dismissed or did not select are not included.");
   return `${lines.join("\n").trimEnd()}\n`;
 }
@@ -628,6 +736,12 @@ function preparePortableBundleContent(options: PortableBundleContentOptions): {
     };
   });
 
+  const summaries = behaviourSummaries(manifest, reviewState);
+  for (const summary of summaries) {
+    if (!summary.full_screenshot_asset_sha256) continue;
+    const full = manifest.assets.find((candidate) => candidate.sha256 === summary.full_screenshot_asset_sha256)!;
+    referencedAssets.set(full.sha256, full);
+  }
   const assets: PortableBundleAsset[] = [...referencedAssets.values()]
     .sort((left, right) => left.sha256.localeCompare(right.sha256))
     .map((asset) => ({
@@ -648,6 +762,7 @@ function preparePortableBundleContent(options: PortableBundleContentOptions): {
     ...(manifest.capture_warning ? { capture_warning: manifest.capture_warning } : {}),
     assets,
     items,
+    ...(summaries.length ? { behaviour_summaries: summaries } : {}),
   };
   const json = canonicalJson(bundle);
   return { json, bundle, referencedAssets };

@@ -65,7 +65,7 @@ Manifest assets have `id`, `kind`, `coordinate_id`, optional `issue_id`, `source
 
 Review state is bound by `manifest_id` and SHA-256 of the exact manifest bytes. `issues` maps an issue ID to `{ status: "export" | "dismissed", note?, updated_at }`; an absent issue has no decision. `highlights` maps a capture coordinate to issue IDs with an adjusted rectangle or `null` when the reviewer removed it.
 
-An export identity has `export_id`, `exported_at`, policy `vq-export-identity-v1`, schema 1, `manifest_sha256`, and `review_state_sha256`. Human handoffs promise readable reviewer intent but are not machine schemas. AI handoffs use artifact type `viewport-qa-change-request-bundle`, schema 2, carry export/source identities, and hold one `items[]` entry per exported issue with its `occurrences[]` and the assets they reference.
+An export identity has `export_id`, `exported_at`, policy `vq-export-identity-v1`, schema 1, `manifest_sha256`, and `review_state_sha256`. Human handoffs promise readable reviewer intent but are not machine schemas. AI handoffs use artifact type `viewport-qa-change-request-bundle`, schema 2, carry export/source identities, and hold one `items[]` entry per exported issue with its `occurrences[]` and the assets they reference. An optional `behaviour_summaries[]` lists each capture's low-signal browser behaviour by count, with `entries[]` only when the reviewer added that summary (`list_included: true`); see [Report formats](report-formats.md).
 
 ## Validation order
 

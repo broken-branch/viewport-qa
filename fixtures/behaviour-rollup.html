@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VQA behaviour roll-up fixture</title>
+<style>
+  body { margin: 24px; color: #20242a; background: #fff; font: 16px/1.5 sans-serif; }
+  main { max-width: 40rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Behaviour roll-up fixture</h1>
+  <p>This visually healthy page writes the storage and console noise a tag-heavy production page does.</p>
+</main>
+<script>
+  // Tracking-style noise: 60 localStorage keys and 50 cookies, all low-signal.
+  for (let index = 0; index < 60; index += 1) {
+    localStorage.setItem("vqa.rollup.experiment." + String(index).padStart(2, "0"), "secret-local-" + index);
+  }
+  for (let index = 0; index < 50; index += 1) {
+    document.cookie = "vqa_rollup_tracker_" + String(index).padStart(2, "0") + "=secret-cookie-" + index + "; Path=/; SameSite=Lax";
+  }
+  // console.log is not captured (only warnings and errors are), so these two
+  // lines add nothing to the review; they check plain logs stay out of it.
+  console.log("Fixture log one");
+  console.log("Fixture log two");
+  console.warn("Fixture rollup warning one");
+  console.warn("Fixture rollup warning two");
+  console.warn("Fixture rollup warning three");
+  console.error("Fixture rollup error");
+  // One same-origin server error (kept as its own row) and one third-party
+  // failure (summarised); the third-party origin is passed in the query. The
+  // browser echoes each as a "Failed to load resource" console error: the
+  // same-origin echo stays a row, the third-party echo joins the summary.
+  void fetch("/api/broken?fixture=same-origin");
+  const thirdParty = new URLSearchParams(location.search).get("thirdParty");
+  if (thirdParty) void fetch(thirdParty + "/collect?secret=third-party-query", { mode: "no-cors" });
+</script>
+</body>
+</html>

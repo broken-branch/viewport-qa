@@ -66,6 +66,14 @@ main { min-width:0; padding:30px clamp(16px,3vw,48px) 80px; }
 .issue-row .issue-meta { margin:4px 0 0; font-weight:600; }
 .issue-row-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
 .issue-list-empty { padding:12px 18px; margin:0; border-top:1px solid var(--line); }
+.behaviour-summary { border-top:1px solid var(--line); border-left:5px solid var(--muted); padding:12px 18px; }
+.behaviour-summary.dismissed { opacity:.6; } .behaviour-summary.export { background:rgba(52,116,196,.1); }
+.behaviour-summary summary { cursor:pointer; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.behaviour-summary-label { color:var(--muted); font-size:14px; font-weight:600; }
+.behaviour-summary-actions { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 0; }
+.behaviour-summary-list { margin:10px 0 0; padding-left:20px; max-height:24rem; overflow:auto; }
+.behaviour-summary-list button { min-height:32px; padding:2px 0; border:0; background:none; color:var(--ink); text-align:left; font-size:14px; overflow-wrap:anywhere; }
+.behaviour-summary-list button:hover { color:var(--focus); text-decoration:underline; background:none; }
 .quick { min-height:36px; padding:6px 12px; font-size:14px; }
 .export-choice { color:var(--action); border-color:var(--action); } .export-choice.primary { color:#fff; }
 .dismiss-choice { color:var(--muted); border-color:var(--strong); }
