@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carousel edge-case fixture</title>
+<!--
+  Carousel edge cases left after #20: vertical tracks, one-sided peek and
+  nested carousels. Like fixtures/carousels.html, the markup reproduces the
+  DOM and CSS shape the libraries leave in the page once mounted (written from
+  Swiper's and Splide's documented class structure and inline styles; no
+  library code is loaded). None of the carousels is a defect.
+
+  Every "ce-defect-*" element is a real defect and must still be reported: a
+  caption pulled over a button inside one visible slide of each carousel
+  shape, a column of cards spilling out of an unclipped fixed-height wrapper,
+  and a column of stacked cards that really overlap (no clip, no transform).
+-->
+<style>
+  body { margin: 8px; font: 16px/1.5 sans-serif; color: #111; background: #fff; }
+  section { margin: 0 0 32px; }
+  h2 { font-size: 20px; margin: 0 0 8px; }
+  p { margin: 0; }
+  .photo { display: block; width: 100%; height: 80px; background: #8ab; }
+  .slide-title { font-size: 16px; margin: 4px 0; }
+  .slide-link { display: inline-block; padding: 4px 8px; color: #fff; background: #134; }
+  .swatches { overflow: hidden; margin-top: 4px; }
+  .swatches__row { display: flex; gap: 4px; }
+  .swatch { flex: 0 0 32px; height: 32px; border: 0; padding: 0; border-radius: 50%; background: #a65; }
+  .buy { display: block; width: 200px; height: 40px; }
+  .pulled { margin: -24px 0 0 40px; }
+
+  /* Swiper (swiper/css core). */
+  .swiper { margin-left: auto; margin-right: auto; position: relative; overflow: hidden; list-style: none; padding: 0; z-index: 1; display: block; width: 360px; }
+  .swiper-vertical > .swiper-wrapper { flex-direction: column; }
+  .swiper-wrapper { position: relative; width: 100%; height: 100%; z-index: 1; display: flex; transition-property: transform; transition-timing-function: ease; box-sizing: content-box; }
+  .swiper-slide { flex-shrink: 0; width: 100%; height: 100%; position: relative; transition-property: transform; display: block; }
+
+  /* Splide (splide-core.min.css). */
+  .splide { position: relative; visibility: visible; width: 360px; }
+  .splide__track { position: relative; z-index: 0; overflow: hidden; }
+  .splide__list { backface-visibility: hidden; display: flex; height: 100%; margin: 0 !important; padding: 0 !important; }
+  .splide__slide { backface-visibility: hidden; box-sizing: border-box; flex-shrink: 0; list-style-type: none !important; margin: 0; position: relative; }
+
+  /* Vertical CSS scroll-snap list. */
+  .vsnap { overflow-y: auto; scroll-snap-type: y mandatory; height: 280px; width: 360px; }
+  .vsnap__list { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .vsnap__item { flex: 0 0 200px; scroll-snap-align: start; }
+
+  /* Vertical CSS ticker: translateY animation inside a one-line overflow:hidden strip. */
+  .vticker { overflow: hidden; height: 32px; width: 360px; background: #f4f4f4; }
+  .vticker__track { animation: vticker 12s linear infinite; }
+  .vticker__item { height: 32px; line-height: 32px; padding: 0 8px; white-space: nowrap; }
+  @keyframes vticker { from { transform: translateY(0); } to { transform: translateY(-50%); } }
+  /* JS-stepped ticker (one item at a time; the script writes the transform inline). */
+  .jticker { overflow: hidden; height: 72px; width: 360px; }
+  .jticker__item { height: 72px; }
+
+  /* Real defects. */
+  .ce-column { display: flex; flex-direction: column; gap: 8px; width: 300px; height: 80px; border: 1px solid #999; }
+  .ce-column__card { flex: 0 0 64px; padding: 4px; box-sizing: border-box; }
+  .ce-stack__card { height: 64px; padding: 4px; box-sizing: border-box; width: 300px; }
+  .ce-stack__card + .ce-stack__card { margin-top: -32px; }
+</style>
+</head>
+<body>
+  <main>
+    <!-- 1. Vertical Swiper: direction 'vertical', slidesPerView 1.5, spaceBetween 6, on slide 3. -->
+    <section id="ce-vswiper-section">
+      <h2>Vertical Swiper</h2>
+      <div class="swiper swiper-initialized swiper-vertical" id="ce-vswiper" style="height: 240px;">
+        <div class="swiper-wrapper" id="ce-vswiper-wrapper" style="transition-duration: 0ms; transform: translate3d(0px, -332px, 0px);">
+          <div class="swiper-slide" role="group" aria-label="1 / 6" style="height: 160px; margin-bottom: 6px;"><div class="photo"></div><h3 class="slide-title">Linen shirt</h3><a class="slide-link" href="/products/shirt">Shop</a></div>
+          <div class="swiper-slide swiper-slide-prev" role="group" aria-label="2 / 6" style="height: 160px; margin-bottom: 6px;"><div class="photo"></div><h3 class="slide-title">Wool coat</h3><a class="slide-link" href="/products/coat">Shop</a></div>
+          <div class="swiper-slide swiper-slide-active" role="group" aria-label="3 / 6" style="height: 160px; margin-bottom: 6px;"><div class="photo"></div><h3 class="slide-title">Rain jacket</h3><a class="slide-link" href="/products/jacket">Shop</a></div>
+          <div class="swiper-slide swiper-slide-next" role="group" aria-label="4 / 6" style="height: 160px; margin-bottom: 6px;"><div class="photo"></div><h3 class="slide-title">Knit sweater</h3><a class="slide-link" href="/products/sweater">Shop</a></div>
+          <div class="swiper-slide" role="group" aria-label="5 / 6" style="height: 160px; margin-bottom: 6px;"><div class="photo"></div><h3 class="slide-title">Denim jeans</h3><a class="slide-link" href="/products/jeans">Shop</a></div>
+          <div class="swiper-slide" role="group" aria-label="6 / 6" style="height: 160px; margin-bottom: 6px;"><div class="photo"></div><h3 class="slide-title">Canvas shoes</h3><a class="slide-link" href="/products/shoes">Shop</a></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="ce-defect-vswiper-section">
+      <h2>Overlap inside one vertical Swiper slide</h2>
+      <div class="swiper swiper-initialized swiper-vertical" style="height: 240px;">
+        <div class="swiper-wrapper" style="transition-duration: 0ms; transform: translate3d(0px, 0px, 0px);">
+          <div class="swiper-slide swiper-slide-active" style="height: 160px; margin-bottom: 6px;">
+            <button class="buy" id="ce-defect-vswiper-button" type="button">Add to bag</button>
+            <p class="pulled" id="ce-defect-vswiper-caption">Caption pulled over the button</p>
+          </div>
+          <div class="swiper-slide" style="height: 160px; margin-bottom: 6px;"><p>Second slide</p></div>
+          <div class="swiper-slide" style="height: 160px; margin-bottom: 6px;"><p>Third slide</p></div>
+          <div class="swiper-slide" style="height: 160px; margin-bottom: 6px;"><p>Fourth slide</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Vertical scroll-snap list. -->
+    <section id="ce-vsnap-section">
+      <h2>Vertical scroll-snap</h2>
+      <div class="vsnap" id="ce-vsnap">
+        <ul class="vsnap__list" id="ce-vsnap-list">
+          <li class="vsnap__item">
+            <button class="buy" id="ce-defect-vsnap-button" type="button">Book a table</button>
+            <p class="pulled" id="ce-defect-vsnap-caption">Caption pulled over the button</p>
+          </li>
+          <li class="vsnap__item"><div class="photo"></div><p class="slide-title">Porto</p><a class="slide-link" href="#porto">Go</a></li>
+          <li class="vsnap__item"><div class="photo"></div><p class="slide-title">Faro</p><a class="slide-link" href="#faro">Go</a></li>
+          <li class="vsnap__item"><div class="photo"></div><p class="slide-title">Braga</p><a class="slide-link" href="#braga">Go</a></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 3. Vertical tickers: a CSS one and a JS-stepped one. -->
+    <section id="ce-vticker-section">
+      <h2>Vertical ticker</h2>
+      <div class="vticker" id="ce-vticker">
+        <div class="vticker__track" id="ce-vticker-track">
+          <p class="vticker__item">Free shipping over 50 EUR</p><p class="vticker__item">New autumn collection</p><p class="vticker__item">Members save 10%</p><p class="vticker__item">Returns within 30 days</p>
+          <p class="vticker__item" aria-hidden="true">Free shipping over 50 EUR</p><p class="vticker__item" aria-hidden="true">New autumn collection</p><p class="vticker__item" aria-hidden="true">Members save 10%</p><p class="vticker__item" aria-hidden="true">Returns within 30 days</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="ce-defect-jticker-section">
+      <h2>Overlap inside one item of a stepped ticker</h2>
+      <div class="jticker" id="ce-jticker">
+        <div class="jticker__track" style="transform: translateY(-72px);">
+          <div class="jticker__item"><p>Earlier headline</p><a class="slide-link" href="#earlier">Read</a></div>
+          <div class="jticker__item">
+            <button class="buy" id="ce-defect-jticker-button" type="button">Read the story</button>
+            <p class="pulled" id="ce-defect-jticker-caption">Caption pulled over the button</p>
+          </div>
+          <div class="jticker__item"><p>Next headline</p><a class="slide-link" href="#next">Read</a></div>
+          <div class="jticker__item"><p>Last headline</p><a class="slide-link" href="#last">Read</a></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. One-sided peek: Splide padding { right: 80 } at the start; Swiper slidesPerView 1.2 at the end. -->
+    <section id="ce-peek-section">
+      <h2>One-sided peek</h2>
+      <div class="splide is-initialized splide--slide splide--ltr" id="ce-peek-splide" role="region" aria-roledescription="carousel" aria-label="Stories">
+        <div class="splide__track splide__track--slide splide__track--ltr" id="ce-peek-splide-track" style="padding-left: 0px; padding-right: 80px;">
+          <ul class="splide__list" id="ce-peek-splide-list" role="presentation" style="transform: translateX(0px);">
+            <li class="splide__slide is-active is-visible" role="group" aria-roledescription="slide" aria-label="1 of 5" style="margin-right: 8px; width: 272px;">
+              <div class="photo"></div>
+              <button class="buy" id="ce-defect-peek-button" type="button">Read story</button>
+              <p class="pulled" id="ce-defect-peek-caption">Caption pulled over the button</p>
+            </li>
+            <li class="splide__slide is-visible" role="group" aria-roledescription="slide" aria-label="2 of 5" style="margin-right: 8px; width: 272px;"><div class="photo"></div><h3 class="slide-title">Trail notes</h3><a class="slide-link" href="#p-trail">Read</a></li>
+            <li class="splide__slide" role="group" aria-roledescription="slide" aria-label="3 of 5" style="margin-right: 8px; width: 272px;"><div class="photo"></div><h3 class="slide-title">Gear review</h3><a class="slide-link" href="#p-gear">Read</a></li>
+            <li class="splide__slide" role="group" aria-roledescription="slide" aria-label="4 of 5" style="margin-right: 8px; width: 272px;"><div class="photo"></div><h3 class="slide-title">Race day</h3><a class="slide-link" href="#p-race">Read</a></li>
+            <li class="splide__slide" role="group" aria-roledescription="slide" aria-label="5 of 5" style="margin-right: 8px; width: 272px;"><div class="photo"></div><h3 class="slide-title">Recovery</h3><a class="slide-link" href="#p-recovery">Read</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="swiper swiper-initialized swiper-horizontal" id="ce-peek-swiper" style="margin-top: 16px;">
+        <div class="swiper-wrapper" id="ce-peek-swiper-wrapper" style="transition-duration: 0ms; transform: translate3d(-1470px, 0px, 0px);">
+          <div class="swiper-slide" style="width: 300px; margin-right: 6px;"><h3 class="slide-title">One</h3><a class="slide-link" href="#s1">Shop</a></div>
+          <div class="swiper-slide" style="width: 300px; margin-right: 6px;"><h3 class="slide-title">Two</h3><a class="slide-link" href="#s2">Shop</a></div>
+          <div class="swiper-slide" style="width: 300px; margin-right: 6px;"><h3 class="slide-title">Three</h3><a class="slide-link" href="#s3">Shop</a></div>
+          <div class="swiper-slide" style="width: 300px; margin-right: 6px;"><h3 class="slide-title">Four</h3><a class="slide-link" href="#s4">Shop</a></div>
+          <div class="swiper-slide swiper-slide-prev" style="width: 300px; margin-right: 6px;"><h3 class="slide-title">Five</h3><a class="slide-link" href="#s5">Shop</a></div>
+          <div class="swiper-slide swiper-slide-active" style="width: 300px; margin-right: 6px;"><h3 class="slide-title">Six</h3><a class="slide-link" href="#s6">Shop</a></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Nested: a horizontal gallery Swiper inside each slide of a horizontal Swiper,
+         spaceBetween -10 (overlapping cards), on slide 3. Slide 4 peeks in on the
+         right with a clipped row of colour swatches that runs off the page. -->
+    <section id="ce-nested-hh-section">
+      <h2>Horizontal inside horizontal</h2>
+      <div class="swiper swiper-initialized swiper-horizontal" id="ce-nested-hh">
+        <div class="swiper-wrapper" style="transition-duration: 0ms; transform: translate3d(-580px, 0px, 0px);">
+          <div class="swiper-slide" style="width: 300px; margin-right: -10px;">
+            <div class="swiper swiper-initialized swiper-horizontal" style="width: 100%;">
+              <div class="swiper-wrapper" style="transition-duration: 0ms; transform: translate3d(0px, 0px, 0px);">
+                <div class="swiper-slide swiper-slide-active" style="width: 300px;"><div class="photo"></div><p class="slide-title">Gallery A, photo 1</p></div>
+                <div class="swiper-slide" style="width: 300px;"><div class="photo"></div><p class="slide-title">Gallery A, photo 2</p></div>
+                <div class="swiper-slide" style="width: 300px;"><div class="photo"></div><p class="slide-title">Gallery A, photo 3</p></div>
+              </div>
+            </div>
+            <h3 class="slide-title">Cabin one</h3><a class="slide-link" href="/cabins/one">Book now</a>
+          </div>
+          <div class="swiper-slide swiper-slide-prev" style="width: 300px; margin-right: -10px;">
+            <div class="swiper swiper-initialized swiper-horizontal" style="width: 100%;">
+              <div class="swiper-wrapper" style="transition-duration: 0ms; transform: translate3d(0px, 0px, 0px);">
+                <div class="swiper-slide swiper-slide-active" style="width: 300px;"><div class="photo"></div><p class="slide-title">Gallery B, photo 1</p></div>
+                <div class="swiper-slide" style="width: 300px;"><div class="photo"></div><p class="slide-title">Gallery B, photo 2</p></div>
+                <div class="swiper-slide" style="width: 300px;"><div class="photo"></div><p class="slide-title">Gallery B, photo 3</p></div>
+              </div>
+            </div>
+            <h3 class="slide-title">Cabin two</h3><a class="slide-link" href="/cabins/two">Book now</a>
+          </div>
+          <div class="swiper-slide swiper-slide-active" style="width: 300px; margin-right: -10px;">
+            <div class="swiper swiper-initialized swiper-horizontal" style="width: 100%;">
+              <div class="swiper-wrapper" style="transition-duration: 0ms; transform: translate3d(-300px, 0px, 0px);">
+                <div class="swiper-slide" style="width: 300px;"><div class="photo"></div><p class="slide-title">Gallery C, photo 1</p></div>
+                <div class="swiper-slide swiper-slide-active" style="width: 300px;"><div class="photo"></div><p class="slide-title">Gallery C, photo 2</p>
+                  <button class="buy" id="ce-defect-nested-hh-button" type="button">Check dates</button>
+                  <p class="pulled" id="ce-defect-nested-hh-caption">Caption pulled over the button</p>
+                </div>
+                <div class="swiper-slide" style="width: 300px;"><div class="photo"></div><p class="slide-title">Gallery C, photo 3</p></div>
+              </div>
+            </div>
+            <h3 class="slide-title">Cabin three</h3><a class="slide-link" href="/cabins/three">Book now</a>
+          </div>
+          <div class="swiper-slide swiper-slide-next" style="width: 300px; margin-right: -10px;">
+            <div class="swatches"><div class="swatches__row"><button class="swatch" type="button" aria-label="Colour 1"></button><button class="swatch" type="button" aria-label="Colour 2"></button><button class="swatch" type="button" aria-label="Colour 3"></button><button class="swatch" type="button" aria-label="Colour 4"></button><button class="swatch" type="button" aria-label="Colour 5"></button><button class="swatch" type="button" aria-label="Colour 6"></button><button class="swatch" type="button" aria-label="Colour 7"></button><button class="swatch" type="button" aria-label="Colour 8"></button><button class="swatch" type="button" aria-label="Colour 9"></button><button class="swatch" type="button" aria-label="Colour 10"></button></div></div>
+            <div class="swiper swiper-initialized swiper-horizontal" style="width: 100%;">
+              <div class="swiper-wrapper" style="transition-duration: 0ms; transform: translate3d(0px, 0px, 0px);">
+                <div class="swiper-slide swiper-slide-active" style="width: 300px;"><div class="photo"></div><p class="slide-title">Gallery D, photo 1</p></div>
+                <div class="swiper-slide" style="width: 300px;"><div class="photo"></div><p class="slide-title">Gallery D, photo 2</p></div>
+                <div class="swiper-slide" style="width: 300px;"><div class="photo"></div><p class="slide-title">Gallery D, photo 3</p></div>
+              </div>
+            </div>
+            <h3 class="slide-title">Cabin four</h3><a class="slide-link" href="/cabins/four">Book now</a>
+          </div>
+          <div class="swiper-slide" style="width: 300px; margin-right: -10px;"><div class="photo"></div><h3 class="slide-title">Cabin five</h3><a class="slide-link" href="/cabins/five">Book now</a></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Nested: a vertical reviews Swiper inside each slide of a horizontal Swiper. -->
+    <section id="ce-nested-vh-section">
+      <h2>Vertical inside horizontal</h2>
+      <div class="swiper swiper-initialized swiper-horizontal" id="ce-nested-vh">
+        <div class="swiper-wrapper" style="transition-duration: 0ms; transform: translate3d(0px, 0px, 0px);">
+          <div class="swiper-slide swiper-slide-active" style="width: 300px; margin-right: 6px;">
+            <h3 class="slide-title">Hotel one</h3>
+            <div class="swiper swiper-initialized swiper-vertical" style="width: 100%; height: 120px;">
+              <div class="swiper-wrapper" style="transition-duration: 0ms; transform: translate3d(0px, -70px, 0px);">
+                <div class="swiper-slide" style="height: 64px; margin-bottom: 6px;"><p>"Quiet rooms and a great breakfast."</p></div>
+                <div class="swiper-slide swiper-slide-active" style="height: 64px; margin-bottom: 6px;">
+                  <button class="buy" id="ce-defect-nested-vh-button" type="button">Read review</button>
+                  <p class="pulled" id="ce-defect-nested-vh-caption">Caption pulled over the button</p>
+                </div>
+                <div class="swiper-slide" style="height: 64px; margin-bottom: 6px;"><p>"Friendly staff, would stay again."</p><a href="#r3">More</a></div>
+                <div class="swiper-slide" style="height: 64px; margin-bottom: 6px;"><p>"Close to the station."</p><a href="#r4">More</a></div>
+              </div>
+            </div>
+          </div>
+          <div class="swiper-slide" style="width: 300px; margin-right: 6px;">
+            <h3 class="slide-title">Hotel two</h3>
+            <div class="swiper swiper-initialized swiper-vertical" style="width: 100%; height: 120px;">
+              <div class="swiper-wrapper" style="transition-duration: 0ms; transform: translate3d(0px, -70px, 0px);">
+                <div class="swiper-slide" style="height: 64px; margin-bottom: 6px;"><p>"Big windows, lots of light."</p></div>
+                <div class="swiper-slide swiper-slide-active" style="height: 64px; margin-bottom: 6px;"><p>"The pool was spotless."</p><a href="#r6">More</a></div>
+                <div class="swiper-slide" style="height: 64px; margin-bottom: 6px;"><p>"Parking was easy to find."</p><a href="#r7">More</a></div>
+                <div class="swiper-slide" style="height: 64px; margin-bottom: 6px;"><p>"Excellent coffee downstairs."</p><a href="#r8">More</a></div>
+              </div>
+            </div>
+          </div>
+          <div class="swiper-slide" style="width: 300px; margin-right: 6px;"><h3 class="slide-title">Hotel three</h3><p>No reviews yet.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Real defects that are not carousels. -->
+    <section id="ce-defect-column-section">
+      <h2>Cards spilling from an unclipped column</h2>
+      <div class="ce-column" id="ce-defect-column">
+        <div class="ce-column__card"><p>Card one</p></div>
+        <div class="ce-column__card"><p>Card two</p></div>
+        <div class="ce-column__card"><p id="ce-defect-column-spill">Card three</p></div>
+      </div>
+      <p id="ce-defect-column-next">The paragraph after the column</p>
+    </section>
+
+    <section id="ce-defect-stack-section">
+      <h2>Stacked cards that overlap</h2>
+      <div id="ce-defect-stack">
+        <div class="ce-stack__card"><p>First stacked card</p><p>Second line one</p></div>
+        <div class="ce-stack__card"><p>Second stacked card</p><p>Second line two</p></div>
+        <div class="ce-stack__card"><p>Third stacked card</p><p>Second line three</p></div>
+        <div class="ce-stack__card"><p>Fourth stacked card</p><p>Second line four</p></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
