@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scaled overflow fixture</title>
+<!--
+  Clip boxes inside scaled (transformed) elements. A scale() transform paints
+  an element and everything in it bigger or smaller than its layout box, so
+  its clip edge has to be measured in the same (painted) space as the content
+  it clips.
+
+  Not defects: a panorama clipped by an overflow:hidden frame inside an
+  emphasised active slide at scale(1.15), a hover-zoomed card at scale(1.08)
+  that clips its own oversized image, and three lines of text that fit an
+  overflow:hidden box (only a decorative bar below them is clipped) inside a
+  scale(1.15) slide.
+
+  Every "so-defect-*" element is a real defect and must still be reported:
+  content wider than an unclipped box inside scale(1.15) and inside
+  scale(0.8), and text cut off by an overflow:hidden box inside scale(0.8).
+-->
+<style>
+  body { margin: 8px; font: 16px/1.5 sans-serif; color: #111; background: #fff; }
+  section { margin: 0 0 48px 32px; }
+  h2 { font-size: 20px; margin: 0 0 16px; }
+  p { margin: 0; }
+
+  .so-scaled { width: 240px; background: #eef; }
+  .so-up { transform: scale(1.15); }
+  .so-down { transform: scale(0.8); }
+  .so-zoom { transform: scale(1.08); }
+
+  .so-frame { overflow: hidden; width: 240px; height: 80px; }
+  .so-panorama { width: 400px; height: 80px; background: linear-gradient(90deg, #8ab, #a65); }
+
+  .so-card { overflow: hidden; width: 240px; height: 120px; background: #fee; }
+  .so-card__image { width: 300px; height: 120px; background: #8ab; }
+
+  .so-box { width: 200px; }
+  .so-wide { width: 235px; height: 40px; background: #a65; }
+  .so-wider { width: 230px; height: 40px; background: #a65; }
+
+  .so-fit { overflow: hidden; height: 60px; line-height: 20px; }
+  .so-fit__bar { height: 30px; background: #a65; }
+  .so-cut { overflow: hidden; height: 100px; line-height: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <section aria-label="emphasised slide">
+    <h2>Emphasised active slide</h2>
+    <div class="so-scaled so-up" id="so-slide">
+      <div class="so-frame" id="so-frame"><div class="so-panorama"></div></div>
+    </div>
+  </section>
+
+  <section aria-label="hover zoom">
+    <h2>Hover-zoomed card</h2>
+    <div class="so-card so-zoom" id="so-card"><div class="so-card__image"></div></div>
+  </section>
+
+  <section aria-label="text that fits">
+    <h2>Text that fits</h2>
+    <div class="so-scaled so-up">
+      <div class="so-fit" id="so-fit"><p>Three short lines<br>that fit<br>the box.</p><div class="so-fit__bar"></div></div>
+    </div>
+  </section>
+
+  <section aria-label="spill inside scale up">
+    <h2>Spill inside scale(1.15)</h2>
+    <div class="so-scaled so-up">
+      <div class="so-box" id="so-defect-spill-up"><div class="so-wide"></div></div>
+    </div>
+  </section>
+
+  <section aria-label="spill inside scale down">
+    <h2>Spill inside scale(0.8)</h2>
+    <div class="so-scaled so-down">
+      <div class="so-box" id="so-defect-spill-down"><div class="so-wider"></div></div>
+    </div>
+  </section>
+
+  <section aria-label="cut text inside scale down">
+    <h2>Cut text inside scale(0.8)</h2>
+    <div class="so-scaled so-down">
+      <p class="so-cut" id="so-defect-cut-down">One line<br>two lines<br>three lines<br>four lines<br>five lines</p>
+    </div>
+  </section>
+</main>
+</body>
+</html>

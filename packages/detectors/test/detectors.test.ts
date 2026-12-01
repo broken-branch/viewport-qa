@@ -40,6 +40,7 @@ function el(overrides: Partial<ElementMetric>): ElementMetric {
     clientHeight: 20,
     scrollWidth: 100,
     scrollHeight: 20,
+    layoutScale: { x: 1, y: 1 },
     position: "static",
     transformed: false,
     display: "block",
@@ -130,6 +131,27 @@ describe("detectElementOverflow", () => {
     const five = el({ index: 0, clientWidth: 200, scrollWidth: 205, rect: { x: 0, y: 0, width: 200, height: 40 } });
     const nested = el({ index: 1, clientWidth: 200, scrollWidth: 280, hasDirectText: false, textRects: [], rect: { x: 0, y: 50, width: 200, height: 40 } });
     expect(detectElementOverflow(snap([five, nested]))).toHaveLength(0);
+  });
+
+  // Inside a scale() transform, rect is painted pixels while client and
+  // scroll sizes stay layout pixels (fixtures/scaled-overflow.html).
+  it("ignores a panorama its overflow:hidden frame clips inside a scale(1.15) slide", () => {
+    const frame = el({ index: 0, selector: "div#frame", overflowX: "hidden", overflowY: "hidden", clientWidth: 240, scrollWidth: 400, layoutScale: { x: 1.15, y: 1.15 }, hasDirectText: false, textRects: [], rect: { x: 10, y: 0, width: 276, height: 92 } });
+    const panorama = el({ index: 1, parent: 0, selector: "div#panorama", hasDirectText: false, textRects: [], layoutScale: { x: 1.15, y: 1.15 }, rect: { x: 10, y: 0, width: 460, height: 92 } });
+    panorama.visibleRect = { x: 10, y: 0, width: 276, height: 92 };
+    expect(detectElementOverflow(snap([frame, panorama]))).toEqual([]);
+  });
+
+  it("still flags content wider than an unclipped box inside scale(1.15)", () => {
+    const box = el({ index: 0, selector: "div#box", clientWidth: 200, scrollWidth: 235, layoutScale: { x: 1.15, y: 1.15 }, hasDirectText: false, textRects: [], rect: { x: 10, y: 0, width: 230, height: 46 } });
+    const wide = el({ index: 1, parent: 0, selector: "div#wide", hasDirectText: false, textRects: [], layoutScale: { x: 1.15, y: 1.15 }, rect: { x: 10, y: 0, width: 270.25, height: 46 } });
+    expect(detectElementOverflow(snap([box, wide])).map((issue) => issue.selector)).toEqual(["div#box"]);
+  });
+
+  it("flags content wider than an unclipped box inside scale(0.8) though it ends inside the layout width", () => {
+    const box = el({ index: 0, selector: "div#box", clientWidth: 200, scrollWidth: 230, layoutScale: { x: 0.8, y: 0.8 }, hasDirectText: false, textRects: [], rect: { x: 10, y: 0, width: 160, height: 32 } });
+    const wider = el({ index: 1, parent: 0, selector: "div#wider", hasDirectText: false, textRects: [], layoutScale: { x: 0.8, y: 0.8 }, rect: { x: 10, y: 0, width: 184, height: 32 } });
+    expect(detectElementOverflow(snap([box, wider])).map((issue) => issue.selector)).toEqual(["div#box"]);
   });
 });
 
@@ -445,6 +467,17 @@ describe("detectClippedText", () => {
     const clip = el({ index: 0, overflowY: "hidden", clientHeight: 60, scrollHeight: 140, hasDirectText: false, textRects: [], rect: { x: 0, y: 0, width: 200, height: 60 } });
     const collage = el({ index: 1, parent: 0, position: "absolute", transformed: true, textRects: [{ x: 10, y: 10, width: 120, height: 20 }], rect: { x: 0, y: 0, width: 200, height: 140 } });
     expect(detectClippedText(snap([clip, collage]))).toHaveLength(0);
+  });
+
+  it("ignores text that fits its clip inside a scale(1.15) slide", () => {
+    const clip = el({ index: 0, selector: "div#fit", overflowY: "hidden", clientHeight: 60, scrollHeight: 90, layoutScale: { x: 1.15, y: 1.15 }, hasDirectText: false, textRects: [], rect: { x: 0, y: 0, width: 276, height: 69 } });
+    const text = el({ index: 1, parent: 0, selector: "p#fit-text", layoutScale: { x: 1.15, y: 1.15 }, rect: { x: 0, y: 0, width: 276, height: 69 }, textRects: [{ x: 0, y: 2, width: 140, height: 20 }, { x: 0, y: 25, width: 70, height: 20 }, { x: 0, y: 48, width: 70, height: 20 }] });
+    expect(detectClippedText(snap([clip, text]))).toEqual([]);
+  });
+
+  it("flags text cut off inside scale(0.8) though it ends inside the layout height", () => {
+    const clip = el({ index: 0, selector: "p#cut", overflowY: "hidden", clientHeight: 100, scrollHeight: 120, layoutScale: { x: 0.8, y: 0.8 }, rect: { x: 0, y: 0, width: 192, height: 80 }, textRects: [{ x: 0, y: 1.6, width: 60, height: 15 }, { x: 0, y: 59.6, width: 70, height: 15 }, { x: 0, y: 78.8, width: 70, height: 15 }] });
+    expect(detectClippedText(snap([clip])).map((issue) => issue.selector)).toEqual(["p#cut"]);
   });
 
   it("accepts fitting content and textless containers", () => {

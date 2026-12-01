@@ -60,6 +60,13 @@ export interface ElementMetric {
   clientHeight: number;
   scrollWidth: number;
   scrollHeight: number;
+  /**
+   * Painted size of one layout pixel along each axis: `rect` (drawn after
+   * every transform on the element and its ancestors) over the layout border
+   * box (offsetWidth/offsetHeight). 1 when no transform applies. Multiply
+   * client and scroll sizes by it before comparing them with `rect`.
+   */
+  layoutScale: { x: number; y: number };
   position: string;
   transformed: boolean;
   display: string;

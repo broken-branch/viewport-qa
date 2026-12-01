@@ -351,6 +351,7 @@ export function collectSnapshot(maxElements: number): Snapshot {
   const treeStyleHidden: boolean[] = [];
   const treeOpacityHidden: boolean[] = [];
   const treeFixed: boolean[] = [];
+  const treeScaled: boolean[] = [];
   const treeScrollable: boolean[] = [];
   const treeClip: (Rect | null)[] = [];
   const treeOwnOpacity: number[] = [];
@@ -476,6 +477,19 @@ export function collectSnapshot(maxElements: number): Snapshot {
     const inFixedLayer =
       (parentIndex >= 0 && treeFixed[parentIndex]!) || style.position === "fixed";
     treeFixed.push(inFixedLayer);
+    // A transform on the element or an ancestor paints it at another size
+    // than its layout box: `rect` is the painted box, client/scroll sizes are
+    // layout sizes. layoutScale converts the latter into the former.
+    const inScaledLayer =
+      (parentIndex >= 0 && treeScaled[parentIndex]!) ||
+      style.transform !== "none" ||
+      style.scale !== "none" ||
+      style.rotate !== "none";
+    treeScaled.push(inScaledLayer);
+    const layoutScale = {
+      x: inScaledLayer && element.offsetWidth > 0 ? rect.width / element.offsetWidth : 1,
+      y: inScaledLayer && element.offsetHeight > 0 ? rect.height / element.offsetHeight : 1,
+    };
 
     const ownBackgroundColor = parseColor(style.backgroundColor);
     treeOwnOpacity.push(ownOpacity);
@@ -641,6 +655,7 @@ export function collectSnapshot(maxElements: number): Snapshot {
       clientHeight: element.clientHeight,
       scrollWidth: element.scrollWidth,
       scrollHeight: element.scrollHeight,
+      layoutScale,
       position: style.position,
       transformed: style.transform !== "none",
       display: style.display,

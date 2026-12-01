@@ -268,7 +268,9 @@ export const detectElementOverflow: Detector = ({ elements }) => {
     if (SCROLLABLE.has(element.overflowX)) continue; // intentionally scrollable
     if (element.scrollWidth <= element.clientWidth + OVERFLOW_PAINT_TOLERANCE) continue;
     const left = element.rect.x;
-    const right = left + element.clientWidth;
+    // rect is the painted box, clientWidth a layout width: inside a scale()
+    // transform they differ, so convert the width to painted pixels too.
+    const right = left + element.clientWidth * element.layoutScale.x;
     // Only what is painted outside the box is a spill: a descendant clipped by
     // this element or an ancestor (a carousel track, an overflow:hidden card)
     // never reaches the viewer.
@@ -751,7 +753,7 @@ export const detectClippedText: Detector = ({ elements }) => {
     if (element.scrollHeight <= element.clientHeight + 2) continue;
     if (!subtreeHasText(byParent, element)) continue;
     const clipTop = element.rect.y;
-    const clipBottom = clipTop + element.clientHeight;
+    const clipBottom = clipTop + element.clientHeight * element.layoutScale.y;
     // Slides of a moved vertical carousel that this element clips run past
     // it by design: the next slide peeks in, the rest wait their turn.
     const onSlideClippedHere = (candidate: ElementMetric) =>
