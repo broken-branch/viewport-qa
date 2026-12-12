@@ -18,7 +18,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24   # npm trusted publishing needs npm >= 11.5.1; Node 22 bundles npm 10
           cache: pnpm
           registry-url: https://registry.npmjs.org
 
