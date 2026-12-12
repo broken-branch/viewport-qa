@@ -21,3 +21,7 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # Playwright is pinned on purpose: the browser manager, its tests and
+      # docs/browser-management name the exact Playwright version and Chromium build.
+      # Bump it by hand, together with those.
+      - dependency-name: "playwright"
