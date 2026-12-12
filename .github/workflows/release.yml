@@ -4,6 +4,11 @@ on:
   push:
     tags: ["v*"]
 
+# Two quick tags must not publish at the same time.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 permissions:
   contents: write   # create the GitHub release
   id-token: write   # npm provenance via OIDC trusted publishing
@@ -13,6 +18,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The job token can write contents and mint an OIDC token; don't leave it
+          # in .git/config while pnpm install runs dependency scripts. The release
+          # step authenticates through GH_TOKEN.
+          persist-credentials: false
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
