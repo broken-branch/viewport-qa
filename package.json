@@ -22,15 +22,15 @@
     "check-all": "node scripts/check-all.mjs"
   },
   "devDependencies": {
-    "@eslint/js": "9.39.5",
-    "@types/node": "22.20.1",
-    "esbuild": "0.28.1",
-    "eslint": "9.39.5",
-    "pdfjs-dist": "6.2.108",
-    "playwright": "1.61.0",
-    "typescript": "5.9.3",
-    "typescript-eslint": "8.64.0",
-    "vitest": "3.2.7"
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.11",
+    "esbuild": "0.28.2",
+    "eslint": "10.16.0",
+    "pdfjs-dist": "6.5.438",
+    "playwright": "1.65.2",
+    "typescript": "7.0.2",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
   },
   "license": "MIT"
 }
