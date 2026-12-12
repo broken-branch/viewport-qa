@@ -239,6 +239,20 @@ describe("secure loopback launch session", () => {
     await close(reopened.server);
   });
 
+  it("settles released only after the writer lock is gone, so the same report reopens at once", async () => {
+    const root = makeReport();
+    const lockPath = join(root, "..", `.${basename(root)}.vqa-transaction.lock`);
+    for (let round = 0; round < 5; round += 1) {
+      const review = await serveReport({ reportDir: root, port: 0 });
+      expect(existsSync(lockPath)).toBe(true);
+      const stillHeld = Symbol("still held");
+      expect(await Promise.race([review.released, new Promise((done) => setImmediate(() => done(stillHeld)))])).toBe(stillHeld);
+      await close(review.server);
+      await review.released;
+      expect(existsSync(lockPath)).toBe(false);
+    }
+  });
+
   it("fences the stale-lock ABA race across review and baseline writers", async () => {
     const root = makeReport();
     const lockPath = join(root, "..", `.${basename(root)}.vqa-transaction.lock`);

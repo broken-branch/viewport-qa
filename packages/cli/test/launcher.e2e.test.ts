@@ -78,6 +78,29 @@ async function waitFor(call: ReturnType<typeof setup> extends Promise<infer T> ?
   throw new Error(`timed out waiting for ${wanted}`);
 }
 
+/** Put a ready-made report in the launcher's reports folder and list it in Recent Reports; no scan needed. */
+function seedPersistedReport(root: string): { reportId: string; reportPath: string } {
+  const reportId = "synthetic-persisted-review";
+  const reportPath = join(root, "reports", reportId);
+  cpSync(new URL("../../engine/test/fixtures/review-journey/", import.meta.url), reportPath, { recursive: true });
+  writeFileSync(join(reportPath, "issues.json"), `${JSON.stringify({
+    formatVersion: "2",
+    tool: "viewport-qa",
+    toolVersion: PRODUCT_VERSION,
+    schemaVersions: { report: "2", manifest: 1, reviewState: 2 },
+    url: "https://launcher-navigation.example/",
+    createdAt: "2026-08-24T12:00:00.000Z",
+    adapter: { impl: "stub", wired: false },
+    viewports: [],
+    issues: [],
+  })}\n`);
+  writeFileSync(join(root, "state", "launcher-reports.json"), `${JSON.stringify({
+    version: 1,
+    reports: [{ id: reportId, name: "Synthetic navigation review", path: reportPath, createdAt: "2026-08-24T12:00:00.000Z" }],
+  })}\n`);
+  return { reportId, reportPath };
+}
+
 describe("Linux no-terminal launcher controller", () => {
   it("keeps the bootstrap generic and all controller state capability/private-origin protected", async () => {
     const { launch, capability, call } = await setup();
@@ -95,25 +118,7 @@ describe("Linux no-terminal launcher controller", () => {
 
   it("returns Home and New Review without stopping the service or losing persisted review state", async () => {
     const launched = await setup();
-    const reportId = "synthetic-persisted-review";
-    const reportPath = join(launched.root, "reports", reportId);
-    cpSync(new URL("../../engine/test/fixtures/review-journey/", import.meta.url), reportPath, { recursive: true });
-    writeFileSync(join(reportPath, "issues.json"), `${JSON.stringify({
-      formatVersion: "2",
-      tool: "viewport-qa",
-      toolVersion: PRODUCT_VERSION,
-      schemaVersions: { report: "2", manifest: 1, reviewState: 2 },
-      url: "https://launcher-navigation.example/",
-      createdAt: "2026-08-24T12:00:00.000Z",
-      adapter: { impl: "stub", wired: false },
-      viewports: [],
-      issues: [],
-    })}\n`);
-    writeFileSync(join(launched.root, "state", "launcher-reports.json"), `${JSON.stringify({
-      version: 1,
-      reports: [{ id: reportId, name: "Synthetic navigation review", path: reportPath, createdAt: "2026-08-24T12:00:00.000Z" }],
-    })}\n`);
-
+    const { reportId, reportPath } = seedPersistedReport(launched.root);
     expect((await launched.call("/api/open-report", { method: "POST", body: JSON.stringify({ id: reportId }) })).status).toBe(200);
     const issueId = "VQ-ISSUE-HOME-LOW-CONTRAST-CTA";
     expect((await launched.call("/api/review", { method: "POST", body: JSON.stringify({ issueId, status: "export" }) })).status).toBe(200);
@@ -140,6 +145,24 @@ describe("Linux no-terminal launcher controller", () => {
       focusTarget: "url",
     });
     expect((await launched.call("/api/job")).status).toBe(200);
+  });
+
+  it("reopens the report that is already open and holds no writer lock once Home has answered", async () => {
+    const launched = await setup();
+    const { reportId, reportPath } = seedPersistedReport(launched.root);
+    const writerLocks = () => readdirSync(join(launched.root, "reports")).filter((entry) => entry.endsWith(".vqa-transaction.lock"));
+    const open = () => launched.call("/api/open-report", { method: "POST", body: JSON.stringify({ id: reportId }) });
+    for (let round = 0; round < 5; round += 1) {
+      const opened = await open();
+      expect(await opened.json()).toMatchObject({ status: "complete", reportPath });
+      expect(opened.status).toBe(200);
+      expect(writerLocks()).toHaveLength(1);
+    }
+    expect((await launched.call("/api/navigation/home", { method: "POST", body: "{}" })).status).toBe(200);
+    expect(writerLocks()).toEqual([]);
+    expect((await open()).status).toBe(200);
+    expect((await launched.call("/api/navigation/new-review", { method: "POST", body: "{}" })).status).toBe(200);
+    expect(writerLocks()).toEqual([]);
   });
 
   it("scans a selected local self-contained file and transitions to the authenticated manifest GUI", async () => {
@@ -368,7 +391,8 @@ describe("Linux no-terminal launcher controller", () => {
       });
       await page.locator("#drawer").getByRole("button", { name: "Start New Review" }).click();
       await page.locator("h1", { hasText: "Start a visual review" }).waitFor();
-      expect(await page.locator("#status").textContent()).toContain("Current review saved locally. Ready to start a new review.");
+      // The start page paints a static "Ready." and replaces it once its first /api/job answer arrives.
+      await page.locator("#status").filter({ hasText: "Current review saved locally. Ready to start a new review." }).waitFor();
       await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe("url");
       await page.locator("#recent button").first().click();
       await page.locator("article.capture").first().waitFor({ timeout: 10_000 });
@@ -380,7 +404,8 @@ describe("Linux no-terminal launcher controller", () => {
       expect(await page.locator("#addToExport").textContent()).toBe("Remove from export");
       await page.locator("#drawer").getByRole("button", { name: "Return Home" }).click();
       await page.locator("h1", { hasText: "Start a visual review" }).waitFor();
-      expect(await page.locator("#status").textContent()).toContain("Current review saved locally. Recent reports are ready.");
+      // The start page paints a static "Ready." and replaces it once its first /api/job answer arrives.
+      await page.locator("#status").filter({ hasText: "Current review saved locally. Recent reports are ready." }).waitFor();
       await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe("recentTitle");
       await page.locator("#recent button").first().click();
       await page.locator("article.capture").first().waitFor({ timeout: 10_000 });
