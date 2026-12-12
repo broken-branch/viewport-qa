@@ -389,7 +389,16 @@ export interface ServeOptions {
 
 export async function serveReport(
   options: ServeOptions,
-): Promise<{ server: Server; url: string }> {
+): Promise<{
+  server: Server;
+  url: string;
+  /**
+   * Settles once the server has closed and the report writer lock is gone.
+   * Await it before opening the same report for writing again; the server's
+   * own close callback fires while the lock is still being removed.
+   */
+  released: Promise<void>;
+}> {
   const root = resolve(options.reportDir);
   const host = options.host ?? "127.0.0.1";
   if (host !== "127.0.0.1") throw new Error("Viewport QA review service binds only to 127.0.0.1");
@@ -891,9 +900,13 @@ export async function serveReport(
     });
   });
 
+  let markReleased!: () => void;
+  const released = new Promise<void>((done) => { markReleased = done; });
   server.once("close", () => {
     if (idleTimer) clearTimeout(idleTimer);
-    void releaseReviewLock().catch((error: unknown) => log(`[vqa serve] lock release failed: ${error instanceof Error ? error.message : String(error)}`));
+    void releaseReviewLock()
+      .catch((error: unknown) => log(`[vqa serve] lock release failed: ${error instanceof Error ? error.message : String(error)}`))
+      .finally(markReleased);
   });
   try {
     await new Promise<void>((resolvePromise, rejectPromise) => {
@@ -917,5 +930,5 @@ export async function serveReport(
     }, idleTimeoutMs);
     idleTimer.unref();
   }
-  return { server, url: `${expectedOrigin}/#cap=${capability}` };
+  return { server, url: `${expectedOrigin}/#cap=${capability}`, released };
 }

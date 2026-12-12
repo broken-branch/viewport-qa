@@ -113,7 +113,7 @@ export async function launchStudio(options: LauncherOptions = {}): Promise<{ ser
   let idleTimer: NodeJS.Timeout | undefined;
   let activeJob: ActiveJob | undefined;
   let jobSpec: JobSpec | undefined;
-  let internal: { server: Server; origin: string; capability: string } | undefined;
+  let internal: { server: Server; origin: string; capability: string; released: Promise<void> } | undefined;
   let stopping = false;
   let cleanupPreparationPromise: Promise<ActiveJob | undefined> | undefined;
   let cleanupPromise: Promise<void> | undefined;
@@ -210,13 +210,17 @@ export async function launchStudio(options: LauncherOptions = {}): Promise<{ ser
     internal = undefined;
     await new Promise<void>((done) => current.server.close(() => done()));
     current.server.closeAllConnections();
+    // The report's writer lock is removed after the close callback. Until it
+    // is gone, reopening the same report is refused as "already open for
+    // writing", so a caller that closes and reopens must wait for it.
+    await current.released;
   }
 
   async function activateReport(reportPath: string): Promise<void> {
     await closeInternal();
     const opened = await serveReport({ reportDir: reportPath, port: 0, idleTimeoutMs: 0, log });
     const launch = new URL(opened.url);
-    internal = { server: opened.server, origin: launch.origin, capability: new URLSearchParams(launch.hash.slice(1)).get("cap")! };
+    internal = { server: opened.server, origin: launch.origin, capability: new URLSearchParams(launch.hash.slice(1)).get("cap")!, released: opened.released };
   }
 
   async function disposeSpec(spec: JobSpec | undefined): Promise<void> {

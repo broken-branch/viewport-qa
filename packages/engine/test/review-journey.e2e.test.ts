@@ -671,6 +671,20 @@ describe("manifest-backed screenshot review journey", () => {
       hasTouch: true,
     });
     const page = await context.newPage();
+    // Routed before the page loads and switched on later: a request sent
+    // straight after a first page.route() on a live page can slip past it.
+    let delayHighlightSaves = false;
+    const delayedRequests: number[] = [];
+    await page.route("**/api/review", async (route, request) => {
+      if (!delayHighlightSaves || request.method() !== "POST" || !request.postDataJSON().highlightIssueId) {
+        await route.continue();
+        return;
+      }
+      const position = delayedRequests.length;
+      delayedRequests.push(position);
+      await new Promise((resolve) => setTimeout(resolve, position === 0 ? 300 : 20));
+      await route.continue();
+    });
     await page.goto(baseUrl);
     await expect.poll(() => page.locator("[data-capture]").count()).toBe(4);
     const issueCard = page.locator(
@@ -752,17 +766,7 @@ describe("manifest-backed screenshot review journey", () => {
       expect(await scrollPosition()).toEqual(stableScroll);
     }
 
-    const delayedRequests: number[] = [];
-    await page.route("**/api/review", async (route, request) => {
-      if (request.method() !== "POST" || !request.postDataJSON().highlightIssueId) {
-        await route.continue();
-        return;
-      }
-      const position = delayedRequests.length;
-      delayedRequests.push(position);
-      await new Promise((resolve) => setTimeout(resolve, position === 0 ? 300 : 20));
-      await route.continue();
-    });
+    delayHighlightSaves = true;
     await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("ArrowDown");
     await expect
